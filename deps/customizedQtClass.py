@@ -1015,9 +1015,118 @@ class AnchoredComboBox(QtWidgets.QComboBox):
         popup.move(x, y)
 
 
+class SelectionListDelegate(StyleDelegateForTable_List):
+    """
+    Selection affordance for the two filter lists (issue #69).
+
+    Opt-in delegate set only on ``TestList`` and ``WaferList`` — the four
+    other views sharing :class:`StyleDelegateForTable_List` keep the plain
+    base class. Selected (and view-active) rows get a 3 px accent bar at the
+    row's left edge, so the selection survives desaturated highlight fills.
+    On the wafer list only, unselected rows paint the trailing file-id
+    segment of the tab-separated row text at reduced alpha; test rows are
+    never re-segmented (design spec "Selection affordance").
+
+    Spec: docs/superpowers/specs/2026-12-21-filters-panel-sections-design.md
+    """
+
+    ACCENT_BAR_WIDTH = 3
+    DIMMED_ALPHA = 0.45
+
+    # PyQt5 scoped enums: astroid cannot introspect them (verified false
+    # positives, same family as the base delegate above). Scoped to this
+    # class only.
+    # pylint: disable=no-member
+
+    def __init__(self, view: QtWidgets.QWidget) -> None:  # pylint: disable=useless-parent-delegation
+        """Store the parent view exactly like the base delegate."""
+        # brief-pinned constructor signature; the delegation is the whole body
+        super().__init__(view)
+
+    @staticmethod
+    def split_row_text(text: str) -> list[str]:
+        """The tab-separated segments of a row's display text."""
+        return text.split("\t")
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index) -> None:
+        """Base paint, plus the accent bar on selected view-active rows."""
+        selected = bool(option.state & QtWidgets.QStyle.StateFlag.State_Selected)
+
+        if self.parentWidget.objectName() == "WaferList" and not selected:
+            self._paint_dimmed_file_id(painter, option, index)
+            return
+
+        QStyledItemDelegate.paint(self, painter, option, index)
+        if selected and option.state & QtWidgets.QStyle.StateFlag.State_Active:
+            # on top of the base paint, at the row's left edge
+            accent_bar = QtCore.QRect(
+                option.rect.left(),
+                option.rect.top(),
+                self.ACCENT_BAR_WIDTH,
+                option.rect.height(),
+            )
+            painter.fillRect(accent_bar, QtGui.QColor(SELECTION_TINT))
+
+    def _paint_dimmed_file_id(self, painter, option: QtWidgets.QStyleOptionViewItem, index) -> None:
+        """Draw an unselected wafer row with the file-id segment dimmed."""
+        opt = QtWidgets.QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        segments = self.split_row_text(opt.text or "")
+        if len(segments) < 2:
+            # no tab-separated file-id segment to dim: default painting
+            QStyledItemDelegate.paint(self, painter, option, index)
+            return
+
+        widget = opt.widget
+        style = widget.style() if widget else QtWidgets.QApplication.style()
+        # the text rect must be computed BEFORE the text is cleared
+        text_rect = style.subElementRect(
+            QtWidgets.QStyle.SubElement.SE_ItemViewItemText, opt, widget
+        )
+        # row background/decoration without the (tab-expanded) text
+        opt.text = ""
+        style.drawPrimitive(
+            QtWidgets.QStyle.PrimitiveElement.PE_PanelItemViewItem, opt, painter, widget
+        )
+
+        color = self._row_text_color(opt, index)
+        dimmed = QtGui.QColor(color)
+        dimmed.setAlpha(int(round(255 * self.DIMMED_ALPHA)))
+        metrics = opt.fontMetrics
+        available = text_rect.width()
+        total_chars = sum(len(segment) for segment in segments) or 1
+
+        painter.save()
+        painter.setFont(opt.font)
+        x = text_rect.left()
+        for i, segment in enumerate(segments):
+            # proportional share of the available width, elided independently
+            share = int(available * len(segment) / total_chars)
+            elided = metrics.elidedText(segment, Qt.TextElideMode.ElideRight, share)
+            segment_rect = QtCore.QRect(x, text_rect.top(), share, text_rect.height())
+            painter.setPen(dimmed if i == len(segments) - 1 else color)
+            painter.drawText(
+                segment_rect,
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                elided,
+            )
+            x += share
+        painter.restore()
+
+    def _row_text_color(self, opt: QtWidgets.QStyleOptionViewItem, index) -> QtGui.QColor:
+        """The row's full-opacity text color (model foreground else palette)."""
+        fg = index.data(Qt.ItemDataRole.ForegroundRole)
+        if isinstance(fg, QtGui.QBrush):
+            return QtGui.QColor(fg.color())
+        if isinstance(fg, QtGui.QColor):
+            return QtGui.QColor(fg)
+        return opt.palette.color(QtGui.QPalette.ColorRole.Text)
+
+
 __all__ = [
     "AnchoredComboBox",
     "StyleDelegateForTable_List",
+    "SelectionListDelegate",
     "DutSortFilter",
     "FileFilterProxyModel",
     "FlippedProxyModel",
