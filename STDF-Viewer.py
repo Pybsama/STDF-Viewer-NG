@@ -1617,6 +1617,13 @@ class MyWindow(QtWidgets.QMainWindow):
         dock = self.workspace.selection_dock
         if dock.isHidden():
             dock.show()
+            # Task 7 review: a floated dock re-shows as an inactive panel,
+            # so the setFocus() below would defer until the user activates
+            # it — raise it (and activate the window while floating) so
+            # focus lands immediately
+            dock.raise_()
+            if dock.isFloating():
+                dock.activateWindow()
         if self.ui.section_tests.isCollapsed():
             self.ui.section_tests.setCollapsed(False)
         self.ui.SearchBox.setFocus()
@@ -2095,6 +2102,12 @@ class MyWindow(QtWidgets.QMainWindow):
         self.updateModelContent(self.sim_list, self._sortedTestList())
         # issue #54: keep the correlation "B" picker in sync with the list
         self.refreshCorrelationCombo()
+        # fork(falbany) issue #69 (Task 7 review): a reload under an active
+        # filter (file load, live Part-ID regex change) resets sim_list — the
+        # proxy re-filters on the reset, but the n-of-m label only re-rendered
+        # from the SearchBox textChanged signal, so it kept the previous
+        # population's count until the next keystroke
+        self._updateSearchCount()
 
     def _sortedTestList(self) -> list:
         """Shared ordering for the TestList model and the correlation

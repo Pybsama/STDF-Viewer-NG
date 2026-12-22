@@ -177,6 +177,10 @@ def holder(qapp, main_window_module):
         sim_list=QStandardItemModel(win),
         sim_list_wafer=QStandardItemModel(win),
         proxyModel_list=proxy,
+        # the reload path (refreshTestList) rebuilds the list from this and
+        # mirrors it into the correlation "B" picker (issue #54)
+        completeTestList=[],
+        correlationTestBCombo=QtWidgets.QComboBox(win),
         file_cb_dict={},
         temp_cb_dict={},
         site_cb_dict={},
@@ -201,6 +205,12 @@ def holder(qapp, main_window_module):
         "isMatchWaferXY",
         "onSelect",
         "refreshFileCheckbox",
+        # the reload path (file load / live Part-ID regex change) and the
+        # helpers refreshTestList calls
+        "refreshTestList",
+        "updateModelContent",
+        "_sortedTestList",
+        "refreshCorrelationCombo",
     ):
         setattr(holder, name, MethodType(getattr(mod.MyWindow, name), holder))
     # mirror the search-row wiring MyWindow.__init__ builds — a holder never
@@ -406,3 +416,62 @@ class TestSearchRow:
         holder.onSelect()
         assert ui.SearchBox.isEnabled()
         assert ui.searchCount_lbl.isEnabled()
+
+    def test_refresh_test_list_recounts_after_reload(self, holder):
+        """Review Important finding: the reload paths (file load, live
+        Part-ID regex change) reach ``refreshTestList`` — the model reset
+        re-filters the proxy, but the n-of-m label only re-rendered from
+        ``textChanged``, so it kept the previous population's count until
+        the next keystroke. The reload must re-count against the NEW
+        population (zero-match still visible as "0 of N")."""
+        ui = holder.ui
+        holder.data_interface = MagicMock()
+        # first load: 5 tests; the filter "1" matches 2 → "2 of 5"
+        holder.completeTestList = ["test 1", "test 11", "test 2", "test 3", "test 4"]
+        holder.refreshTestList()
+        ui.SearchBox.setText("1")
+        assert ui.searchCount_lbl.text() == "2 of 5"
+        assert ui.searchCount_lbl.isVisibleTo(ui.FT_page)
+        # reload with a different population — the exact production order:
+        # completeTestList is swapped (file-load path) then refreshTestList
+        # rebuilds sim_list through updateModelContent
+        holder.completeTestList = [
+            "test 1",
+            "test 2",
+            "test 3",
+            "test 4",
+            "test 5",
+            "test 6",
+            "test 7",
+        ]
+        holder.refreshTestList()
+        assert holder.proxyModel_list.rowCount() == 1
+        # the label re-counted against the new population instead of
+        # keeping the stale "2 of 5"
+        assert ui.searchCount_lbl.text() == "1 of 7"
+        assert ui.searchCount_lbl.isVisibleTo(ui.FT_page)
+        # a zero-match search against the NEW population stays visible
+        # as "0 of 7" (Review Focus item 3 rule survives the reload)
+        ui.SearchBox.setText("zzz")
+        assert ui.searchCount_lbl.text() == "0 of 7"
+        assert ui.searchCount_lbl.isVisibleTo(ui.FT_page)
+        ui.SearchBox.setText("")
+        assert ui.searchCount_lbl.isHidden()
+
+    def test_ctrl_f_hidden_floated_dock_raises_and_activates(self, main_window_module, holder):
+        """Review Minor finding: a floated-then-hidden Filters dock is
+        re-shown by show() as an inactive panel, so setFocus() inside it
+        defers until the user clicks the panel. show() must be followed by
+        raise_() — and activateWindow() while floating — so focus lands."""
+        mod = main_window_module
+        dock = holder.workspace.selection_dock
+        dock.setFloating(True)
+        dock.hide()
+        # spy on the activation calls: MagicMock instance attributes shadow
+        # the Qt methods, while isFloating() stays real so the branch is
+        # genuinely exercised
+        dock.raise_ = MagicMock()
+        dock.activateWindow = MagicMock()
+        mod.MyWindow._focusTestSearch(holder)
+        dock.raise_.assert_called_once()
+        dock.activateWindow.assert_called_once()
