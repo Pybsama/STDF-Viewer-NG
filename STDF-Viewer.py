@@ -335,6 +335,12 @@ class MyWindow(QtWidgets.QMainWindow):
         self._buildFileSelectionScrollUI()
         # hide the Files section until multiple files are loaded
         self.ui.section_files.hide()
+        # fork(falbany) issue #69: the section stays collapsed on the default
+        # first-load path — remember its capped visible-rows budget and apply
+        # it only once the user expands it (refreshFileCheckbox skips the
+        # size steal while the section is collapsed)
+        self._filesPreferredHeight = 0
+        self.ui.section_files.collapsedChanged.connect(self._onFilesSectionCollapsed)
         # fork(falbany) issue #30: alias the Temperatures section the UI file
         # builds empty (issue #69); hidden until >= 2 temperature groups resolve
         self._buildTemperatureSelectionUI()
@@ -1226,13 +1232,42 @@ class MyWindow(QtWidgets.QMainWindow):
         fs.updateGeometry()
         # the section wraps its content below the fixed 28 px header
         preferredHeight = HEADER_HEIGHT_PX + chromeHeight + visibleHeight
+        # fork(falbany): issue #69 — remember the budget for the expansion
+        # handler, but steal the size only while the section is EXPANDED: a
+        # collapsed section shows just its header, so taking space here would
+        # shrink the Tests section for invisible content and leave a blank
+        # band under the header (the pinned default sizes must survive the
+        # first load; _onFilesSectionCollapsed re-applies this on expansion)
+        self._filesPreferredHeight = preferredHeight
+        if not self.ui.section_files.isCollapsed():
+            self._applyFilesPreferredHeight()
+
+    def _applyFilesPreferredHeight(self):
+        """Give the Files section its capped visible-rows preferred height,
+        taken from the Tests section above (issue #202 budget; recomputed by
+        every refreshFileCheckbox run and re-applied by the expansion handler
+        when the section was collapsed during the refresh)."""
+        if self._filesPreferredHeight <= 0:
+            return
+        sp = self.ui.Selection_splitter
+        idx = sp.indexOf(self.ui.section_files)
+        flexIndex = sp.indexOf(self.ui.section_tests)
         sizes = sp.sizes()
         if 0 <= idx < len(sizes):
-            delta = preferredHeight - sizes[idx]
+            delta = self._filesPreferredHeight - sizes[idx]
             if delta and 0 <= flexIndex < len(sizes) and flexIndex != idx:
-                sizes[idx] = preferredHeight
+                sizes[idx] = self._filesPreferredHeight
                 sizes[flexIndex] = max(0, sizes[flexIndex] - delta)
                 sp.setSizes(sizes)
+
+    def _onFilesSectionCollapsed(self, collapsed: bool):
+        """fork(falbany) issue #69: expanding the Files section after a load
+        applies its preferred height once — refreshFileCheckbox skipped the
+        size steal while the section was collapsed (the default state).
+        Collapsing changes nothing here: the splitter sizes stay as they are
+        and the geometry rebalance is the collapse handler's own task."""
+        if not collapsed:
+            self._applyFilesPreferredHeight()
 
     def _buildTemperatureSelectionUI(self):
         """fork(falbany) issue #30: alias the Temperature Selection widgets.

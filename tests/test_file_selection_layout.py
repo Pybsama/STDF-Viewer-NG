@@ -36,13 +36,15 @@ def _data_interface(num_files):
     return di
 
 
-def _holder(main_window_module, num_files, qapp, height=847):
+def _holder(main_window_module, num_files, qapp, height=847, expand=True):
     win = QtWidgets.QMainWindow()
     ui = Ui_MainWindow()
     ui.setupUi(win)
-    # expand the Files section: its default state is collapsed (issue #69),
-    # and the budget mechanics are only observable through the content
-    ui.section_files.setCollapsed(False)
+    # expand the Files section unless the test exercises the collapsed
+    # default state (issue #69): the budget mechanics are only observable
+    # through the content, which a collapsed section keeps hidden
+    if expand:
+        ui.section_files.setCollapsed(False)
     holder = SimpleNamespace(
         ui=ui,
         _win=win,
@@ -51,12 +53,23 @@ def _holder(main_window_module, num_files, qapp, height=847):
         file_cb_dict={},
         CHECKBOX_PER_ROW=main_window_module.MyWindow.CHECKBOX_PER_ROW,
         MAX_VISIBLE_FILE_ROWS=main_window_module.MyWindow.MAX_VISIBLE_FILE_ROWS,
+        _filesPreferredHeight=0,
         _connectedCbs=set(),
     )
     main_window_module.MyWindow._buildFileSelectionScrollUI(holder)
     holder.refreshFileCheckbox = MethodType(
         main_window_module.MyWindow.refreshFileCheckbox, holder
     )
+    holder._applyFilesPreferredHeight = MethodType(
+        main_window_module.MyWindow._applyFilesPreferredHeight, holder
+    )
+    # mirror MyWindow.__init__: expanding a loaded Files section applies its
+    # preferred height once (the bound holder method is wrapped in a closure
+    # because PyQt5 cannot connect a bound method of a non-QObject directly)
+    on_files_collapsed = MethodType(
+        main_window_module.MyWindow._onFilesSectionCollapsed, holder
+    )
+    ui.section_files.collapsedChanged.connect(lambda collapsed: on_files_collapsed(collapsed))
     win.resize(1440, height)
     win.show()
     qapp.processEvents()
@@ -158,5 +171,34 @@ class TestFileSelectionManyFiles:
             qapp.processEvents()
             assert holder.ui.section_files.content().maximumHeight() < capped_h
             assert holder.ui.section_files.content().height() < initial_h
+        finally:
+            _close((holder,))
+
+    def test_refresh_steals_no_size_while_section_is_collapsed(
+        self, qapp, main_window_module
+    ):
+        """Regression (task-4 review): the default first-load path leaves the
+        Files section collapsed — refreshFileCheckbox must not steal splitter
+        size from the Tests section for content nobody can see (a 28 px
+        header plus a blank band, with the Tests section permanently
+        shrunk). Expanding the section afterwards applies the capped
+        visible-rows budget exactly once."""
+        holder = _holder(main_window_module, 13, qapp, expand=False)
+        try:
+            sp = holder.ui.Selection_splitter
+            sizes_before = sp.sizes()
+            holder.refreshFileCheckbox()
+            qapp.processEvents()
+            assert holder.ui.section_files.isCollapsed()
+            # the pinned default splitter sizes survive the collapsed refresh
+            assert sp.sizes() == sizes_before
+            # expanding applies the budget once: the Files section takes its
+            # preferred height and the Tests section pays for it
+            holder.ui.section_files.setCollapsed(False)
+            qapp.processEvents()
+            assert not holder.ui.section_files.isCollapsed()
+            assert sp.sizes()[1] == holder._filesPreferredHeight
+            assert sp.sizes()[0] < sizes_before[0]
+            assert sum(sp.sizes()) == sum(sizes_before)
         finally:
             _close((holder,))
