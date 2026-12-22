@@ -6,21 +6,23 @@ inner QTabWidget, a runtime temperature group box) with five
 the generated structure Tasks 5-8 build on: the splitter child order, the
 content membership of every section, the default collapse states and the
 absence of the old chrome attributes — plus the Task-6 count badges, the
-Wafers header swap and the DUT exclusions badge (real ``MyWindow`` methods
-run against a minimal holder, the ``test_temperature_ux.py`` pattern).
+Wafers header swap and the DUT exclusions badge, and the Task-7 search row
+(live n-of-m count, inline clear, Ctrl+F focus) — real ``MyWindow`` methods
+run against a minimal holder, the ``test_temperature_ux.py`` pattern.
 
 Spec: docs/superpowers/specs/2026-12-21-filters-panel-sections-design.md
 """
 
 import os
+from functools import partial
 from types import MethodType, SimpleNamespace
 from unittest.mock import MagicMock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt5 import QtWidgets
-from PyQt5.QtGui import QStandardItem, QStandardItemModel
+from PyQt5 import QtCore, QtTest, QtWidgets
+from PyQt5.QtGui import QKeySequence, QStandardItem, QStandardItemModel
 
 from deps.CollapsibleSection import BADGE_OBJECT_NAME, CollapsibleSection, SelectionSplitter
 from deps.SharedSrc import tab
@@ -150,47 +152,101 @@ def _badge(section):
     return section.findChild(QtWidgets.QLabel, BADGE_OBJECT_NAME)
 
 
+@pytest.fixture()
+def holder(qapp, main_window_module):
+    """A minimal ``MyWindow`` stand-in: the real UI tree on a bare
+    ``QMainWindow`` plus the attributes the bound methods read (the
+    ``test_temperature_ux.py`` pattern). Task 6's counts tests and Task 7's
+    search-row tests share it."""
+    mod = main_window_module
+    win = QtWidgets.QMainWindow()
+    ui = Ui_MainWindow()
+    ui.setupUi(win)
+    # a real dock for the Ctrl+F tests: production wraps the
+    # Selection_splitter (install_workspace); the holder only needs the
+    # show/hide behaviour the focus slot drives
+    dock = QtWidgets.QDockWidget("Filters", win)
+    win.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, dock)
+    proxy = QtCore.QSortFilterProxyModel(win)
+    holder = SimpleNamespace(
+        ui=ui,
+        _win=win,  # keeps the widgets (and the splitter) alive
+        tr=lambda s, *a: s,
+        data_interface=None,
+        workspace=SimpleNamespace(selection_dock=dock),
+        sim_list=QStandardItemModel(win),
+        sim_list_wafer=QStandardItemModel(win),
+        proxyModel_list=proxy,
+        file_cb_dict={},
+        temp_cb_dict={},
+        site_cb_dict={},
+        head_cb_dict={},
+        # only touched by refreshFileCheckbox's single-file early return
+        _connectedCbs=set(),
+        CHECKBOX_PER_ROW=mod.MyWindow.CHECKBOX_PER_ROW,
+        MAX_VISIBLE_FILE_ROWS=mod.MyWindow.MAX_VISIBLE_FILE_ROWS,
+    )
+    proxy.setSourceModel(holder.sim_list)
+    proxy.setFilterCaseSensitivity(QtCore.Qt.CaseSensitivity.CaseInsensitive)
+    ui.TestList.setModel(proxy)
+    for name in (
+        "_updateSectionCounts",
+        "_updateSearchCount",
+        "_focusTestSearch",
+        "_syncDutSelectionWidgets",
+        "_updateExcludedDutsBadge",
+        "_buildExcludedDutsTooltip",
+        "getSupersedeMode",
+        "isLatestOnly",
+        "isMatchWaferXY",
+        "onSelect",
+        "refreshFileCheckbox",
+    ):
+        setattr(holder, name, MethodType(getattr(mod.MyWindow, name), holder))
+    # mirror the search-row wiring MyWindow.__init__ builds — a holder never
+    # runs real __init__, so setText drives the filter and the count exactly
+    # like production only if the fixture repeats those two connects. (The
+    # count slot needs functools.partial: PyQt5 refuses a MethodType bound
+    # over a SimpleNamespace as a slot.)
+    ui.SearchBox.textChanged.connect(holder.proxyModel_list.setFilterWildcard)
+    ui.SearchBox.textChanged.connect(partial(mod.MyWindow._updateSearchCount, holder))
+    yield holder
+    win.close()
+    win.deleteLater()
+
+
+def _install_focus_action(holder, mod):
+    """Exercise the Ctrl+F action the real ``__init__`` builds. The house
+    holder never runs ``__init__``, so construct the window-level action
+    against the holder's window exactly as ``MyWindow.__init__`` does. (The
+    slot needs functools.partial: PyQt5 refuses a MethodType bound over a
+    SimpleNamespace as a slot.)"""
+    holder._searchFocusAction = QtWidgets.QAction(holder._win)
+    holder._searchFocusAction.setShortcut(QKeySequence(mod.SEARCH_FOCUS_SHORTCUT))
+    holder._searchFocusAction.triggered.connect(partial(mod.MyWindow._focusTestSearch, holder))
+    holder._win.addAction(holder._searchFocusAction)
+
+
+def _install_search_actions(holder):
+    """Exercise the inline search actions the real ``__init__`` adds: a
+    leading magnifier (standard contents-view icon) and a trailing clear
+    (standard title-bar close icon) wired to ``SearchBox.clear``."""
+    style = holder._win.style()
+    holder.ui.SearchBox.addAction(
+        style.standardIcon(QtWidgets.QStyle.StandardPixmap.SP_FileDialogContentsView),
+        QtWidgets.QLineEdit.LeadingPosition,
+    )
+    holder._clearAction = holder.ui.SearchBox.addAction(
+        style.standardIcon(QtWidgets.QStyle.StandardPixmap.SP_TitleBarCloseButton),
+        QtWidgets.QLineEdit.TrailingPosition,
+    )
+    holder._clearAction.triggered.connect(holder.ui.SearchBox.clear)
+
+
 class TestSectionCounts:
     """Task 6 — live count badges, the Wafers header swap and the DUT
     exclusions badge (issue #69). Real ``MyWindow`` methods run against a
     minimal holder with a ``MagicMock`` data interface."""
-
-    @pytest.fixture()
-    def holder(self, main_window_module):
-        mod = main_window_module
-        win = QtWidgets.QMainWindow()
-        ui = Ui_MainWindow()
-        ui.setupUi(win)
-        holder = SimpleNamespace(
-            ui=ui,
-            _win=win,  # keeps the widgets (and the splitter) alive
-            tr=lambda s, *a: s,
-            data_interface=None,
-            sim_list=QStandardItemModel(win),
-            sim_list_wafer=QStandardItemModel(win),
-            file_cb_dict={},
-            temp_cb_dict={},
-            site_cb_dict={},
-            head_cb_dict={},
-            # only touched by refreshFileCheckbox's single-file early return
-            _connectedCbs=set(),
-            CHECKBOX_PER_ROW=mod.MyWindow.CHECKBOX_PER_ROW,
-            MAX_VISIBLE_FILE_ROWS=mod.MyWindow.MAX_VISIBLE_FILE_ROWS,
-        )
-        for name in (
-            "_updateSectionCounts",
-            "_syncDutSelectionWidgets",
-            "_updateExcludedDutsBadge",
-            "_buildExcludedDutsTooltip",
-            "getSupersedeMode",
-            "isLatestOnly",
-            "isMatchWaferXY",
-            "onSelect",
-            "refreshFileCheckbox",
-        ):
-            setattr(holder, name, MethodType(getattr(mod.MyWindow, name), holder))
-        yield holder
-        win.deleteLater()
 
     def test_counts_reflect_populations(self, qapp, main_window_module, holder):
         mod = main_window_module
@@ -262,3 +318,91 @@ class TestSectionCounts:
         di.getManualDutExclusions.return_value = {}
         mod.MyWindow._syncDutSelectionWidgets(holder)
         assert badge.isVisibleTo(ui.section_dut) is False
+
+
+class TestSearchRow:
+    """Task 7 — inline search: the live n-of-m count, the inline clear and
+    the Ctrl+F focus action (issue #69; plan Review Focus items 3 and 4).
+    Real ``MyWindow`` methods run against the shared minimal holder."""
+
+    def test_search_count_shows_n_of_m(self, holder):
+        ui = holder.ui
+        for row in ("test 1", "test 11", "test 2", "test 3", "test 4"):
+            holder.sim_list.appendRow(QStandardItem(row))
+        # empty field: the badge stays hidden (never a bare count)
+        ui.SearchBox.setText("")
+        assert ui.searchCount_lbl.isHidden()
+        # filtering to a partial match shows "n of m" — and a zero-match
+        # search keeps the badge visible with "0 of 5" (Review Focus
+        # item 3: the badge must never hide on an empty result, the user
+        # has to see why the list went blank)
+        ui.SearchBox.setText("1")
+        assert ui.searchCount_lbl.text() == "2 of 5"
+        assert ui.searchCount_lbl.isVisibleTo(ui.FT_page)
+        ui.SearchBox.setText("zzz")
+        assert ui.searchCount_lbl.text() == "0 of 5"
+        assert ui.searchCount_lbl.isVisibleTo(ui.FT_page)
+        # while filtering, the section badge still shows the TOTAL
+        # population (Task 6 ruling: only the search row shows "n of m")
+        holder._updateSectionCounts()
+        assert _badge(ui.section_tests).text() == "5"
+        # clearing the text restores the full list and hides the badge
+        ui.SearchBox.setText("")
+        assert ui.searchCount_lbl.isHidden()
+        assert holder.proxyModel_list.rowCount() == 5
+
+    def test_inline_clear_action_clears_field(self, holder):
+        ui = holder.ui
+        _install_search_actions(holder)
+        holder.sim_list.appendRow(QStandardItem("test 1"))
+        ui.SearchBox.setText("1")
+        assert ui.searchCount_lbl.isVisibleTo(ui.FT_page)
+        # the trailing inline clear is the second action (the magnifier
+        # leads); trigger it the way a click on the × icon would
+        actions = ui.SearchBox.actions()
+        assert len(actions) == 2
+        actions[-1].trigger()
+        assert ui.SearchBox.text() == ""
+        assert ui.searchCount_lbl.isHidden()
+
+    def test_ctrl_f_expands_collapsed_tests_and_focuses(self, qapp, main_window_module, holder):
+        mod = main_window_module
+        ui = holder.ui
+        _install_focus_action(holder, mod)
+        ui.section_tests.setCollapsed(True)
+        holder._win.show()
+        qapp.processEvents()
+        QtTest.QTest.keyClick(holder._win, QtCore.Qt.Key_F, QtCore.Qt.ControlModifier)
+        qapp.processEvents()
+        assert not ui.section_tests.isCollapsed()
+        assert ui.SearchBox.hasFocus()
+
+    def test_ctrl_f_while_dock_hidden_re_shows_dock(self, qapp, main_window_module, holder):
+        mod = main_window_module
+        ui = holder.ui
+        _install_focus_action(holder, mod)
+        holder._win.show()
+        qapp.processEvents()
+        ui.section_tests.setCollapsed(True)
+        # Review Focus item 4: Ctrl+F while the Filters dock is hidden must
+        # re-show it — never a silent no-op
+        holder.workspace.selection_dock.hide()
+        qapp.processEvents()
+        assert holder.workspace.selection_dock.isHidden()
+        QtTest.QTest.keyClick(holder._win, QtCore.Qt.Key_F, QtCore.Qt.ControlModifier)
+        qapp.processEvents()
+        assert holder.workspace.selection_dock.isVisible()
+        assert not ui.section_tests.isCollapsed()
+        assert ui.SearchBox.hasFocus()
+
+    def test_bin_tab_disables_search_and_count(self, qapp, holder):
+        ui = holder.ui
+        ui.tabControl.setCurrentIndex(tab.Bin)
+        holder.onSelect()
+        assert ui.SearchBox.isEnabled() is False
+        assert ui.searchCount_lbl.isEnabled() is False
+        # leaving the Bin tab re-enables the row
+        ui.tabControl.setCurrentIndex(tab.Info)
+        holder.onSelect()
+        assert ui.SearchBox.isEnabled()
+        assert ui.searchCount_lbl.isEnabled()

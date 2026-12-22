@@ -269,6 +269,11 @@ class StdfApplication(QApplication):
         return False
 
 
+# fork(falbany) issue #69: the search-focus shortcut, registered on the
+# window itself (the same addAction pattern the Workspace View-menu actions use)
+SEARCH_FOCUS_SHORTCUT = "Ctrl+F"
+
+
 class MyWindow(QtWidgets.QMainWindow):
     # number of checkboxes per row in
     # file/head/site selection grids
@@ -406,11 +411,33 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.actionAddFont.triggered.connect(self.onAddFont)
         self.ui.actionToXLSX.triggered.connect(self.onToXLSX)
         # init search-related UI
-        # fork(falbany): issue #69 — the field keeps driving the proxy filter
-        # and gains its placeholder; the inline clear, the ⌘F focus and the
-        # n-of-m count wiring land in the search-row task
+        # fork(falbany): issue #69 — inline search row: the field drives the
+        # proxy filter AND the live n-of-m count; a standard-style magnifier
+        # leads, a title-bar close icon clears inline; Ctrl+F (rendered ⌘F
+        # on macOS) re-shows the dock, expands Tests and focuses the field
         self.ui.SearchBox.setPlaceholderText(self.tr("Search tests…"))
         self.ui.SearchBox.textChanged.connect(self.proxyModel_list.setFilterWildcard)
+        self.ui.SearchBox.textChanged.connect(self._updateSearchCount)
+        style = QApplication.style()
+        self.ui.SearchBox.addAction(
+            style.standardIcon(QtWidgets.QStyle.StandardPixmap.SP_FileDialogContentsView),  # pylint: disable=no-member
+            QtWidgets.QLineEdit.LeadingPosition,
+        )
+        clearAction = self.ui.SearchBox.addAction(
+            style.standardIcon(QtWidgets.QStyle.StandardPixmap.SP_TitleBarCloseButton),  # pylint: disable=no-member
+            QtWidgets.QLineEdit.TrailingPosition,
+        )
+        clearAction.triggered.connect(self.ui.SearchBox.clear)
+        self._searchFocusAction = QtWidgets.QAction(self)
+        self._searchFocusAction.setShortcut(QtGui.QKeySequence(SEARCH_FOCUS_SHORTCUT))
+        # NativeText renders ⌘F on macOS / Ctrl+F elsewhere (the Workspace
+        # _shortcut_label precedent)
+        nativeShortcut = QtGui.QKeySequence(SEARCH_FOCUS_SHORTCUT).toString(
+            QtGui.QKeySequence.NativeText
+        )
+        self._searchFocusAction.setToolTip(f"{self.tr('Focus the test search')} ({nativeShortcut})")
+        self.addAction(self._searchFocusAction)
+        self._searchFocusAction.triggered.connect(self._focusTestSearch)
         # manage tab layout
         self.tab_dict = {
             tab.Trend: {"scroll": self.ui.scrollArea_trend, "layout": self.ui.verticalLayout_trend},
@@ -1566,6 +1593,35 @@ class MyWindow(QtWidgets.QMainWindow):
         sites_heads = len(self.site_cb_dict) + len(self.head_cb_dict)
         ui.section_sites_heads.setCount(sites_heads or None)
 
+    def _updateSearchCount(self) -> None:
+        """fork(falbany) issue #69: the search row's live "n of m" label —
+        proxy rows vs source rows. This is the ONLY filtered count in the
+        panel (the section badges are totals). The label shows exactly while
+        the field has text; a zero-match search keeps it visible as "0 of N"
+        (the user must see why the list went blank — plan Review Focus
+        item 3), clearing the field restores the list and hides it."""
+        if not self.ui.SearchBox.text():
+            self.ui.searchCount_lbl.setVisible(False)
+            return
+        self.ui.searchCount_lbl.setText(
+            self.tr("%d of %d")
+            % (self.proxyModel_list.rowCount(), self.sim_list.rowCount())
+        )
+        self.ui.searchCount_lbl.setVisible(True)
+
+    def _focusTestSearch(self) -> None:
+        """fork(falbany) issue #69: the Ctrl+F slot (SEARCH_FOCUS_SHORTCUT).
+        Focus is never a silent no-op (plan Review Focus item 4): re-show the
+        Filters dock when it is hidden, expand the Tests section when it is
+        collapsed, then focus and select the field."""
+        dock = self.workspace.selection_dock
+        if dock.isHidden():
+            dock.show()
+        if self.ui.section_tests.isCollapsed():
+            self.ui.section_tests.setCollapsed(False)
+        self.ui.SearchBox.setFocus()
+        self.ui.SearchBox.selectAll()
+
     def _activeDutExclusion(self, selectFiles: list[int] | None = None) -> dict | None:
         """Combined manual + supersede + result-filter + temperature exclusion
         set for the views (issue #30 rides the same pipeline)."""
@@ -1883,12 +1939,15 @@ class MyWindow(QtWidgets.QMainWindow):
 
         # issue #54: Correlate now behaves like Trend — the TestList
         # selects the "A" tests; only Bin still disables it
+        # fork(falbany) issue #69: the Bin rule covers the whole search row
         if currentTab in [tab.Bin]:
             self.ui.TestList.setDisabled(True)
             self.ui.SearchBox.setDisabled(True)
+            self.ui.searchCount_lbl.setDisabled(True)
         else:
             self.ui.TestList.setDisabled(False)
             self.ui.SearchBox.setDisabled(False)
+            self.ui.searchCount_lbl.setDisabled(False)
 
         self._syncDutSelectionWidgets()
         if self.data_interface:
