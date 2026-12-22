@@ -552,6 +552,66 @@ git commit -m "docs(release): record the filters panel refresh in the changelog"
 
 ---
 
+### Task 10: Design polish — spacing, DUT groups, card surfaces (user directive 2026-12-22, three screenshots)
+
+**Files:**
+- Modify: `deps/CollapsibleSection.py`, `deps/ui/stdfViewer_MainWindows.py`, `deps/workspace.py`, `STDF-Viewer.py` (Files-budget chrome measure only)
+- Test: `tests/test_collapsible_section.py`, `tests/test_workspace.py` (extend); `tests/test_selection_panel.py`, `tests/test_temperature_ux.py` (six-child splitter + new DUT/margins constants)
+- Amend: this plan's Task 10 section + the spec's design-polish ruling (in-commit)
+
+**User report 2026-12-22 (three screenshots are the acceptance arbiter):** "too many
+vertical spaces" (screenshot 1: Tests expanded — gaps everywhere; screenshot 2: ALL
+collapsed — ~330 px slots per section); "DUT section subcategories (Supersede and
+Result) misplaced" (screenshot 3: `SUPERSEDE` parked at the far right of the radio
+row, `RESULT` off-dock, "Exclude Aborted" clipped at 340 px); "the CollapsibleSection
+container has no background". "All must look modern and coherent."
+
+**Root causes (controller-verified):**
+1. Dead bands, two bugs: `rebalanceAfterCollapse` early-returns all-collapsed slack
+   into the collapsed sections themselves (screenshot 2); and pre-fix PERSISTED sizes
+   re-apply verbatim through `QSignalBlocker` at every launch (self-inflicted
+   geometry). Fix: a trailing stretch sink child (`splitter_stretch`, weight 0 in the
+   rebalance/default math) as the sixth `Selection_splitter` child, plus a deferred
+   restore-time sanitize pass (collapsed restored > header + 8 px → pinned, slack →
+   expanded peers proportionally / remainder to the sink).
+2. DUT grid labels: `supersede_lbl` at (0, 3, 1, 2) and `result_lbl` at (2, 4) sat in
+   trailing cells of stretched rows. Fix: caption-led wrapped groups in the
+   SITES/HEADS house style; every objectName, connection and issue #210 semantic
+   byte-identical.
+3. No card surface: fix via a palette-role QSS wrapper (`QWidget#section_card`,
+   `palette(base)` + `palette(mid)` 1 px border + 8 px radius; padding as real 8 px
+   layout margins — QSS box padding does not reach plain-QWidget layouts). Header
+   stays transparent; accent-bar delegate and SELECTION_TINT untouched.
+
+**Six-child splitter audit (all fixed in this task):** `deps/workspace.py`
+(`rebalanceAfterCollapse` sink routing, `_apply_default_splitter_sizes` weight-0 +
+no-expanded pool sink, `_restore_splitter_sizes` accepts 6 and legacy 5 (zero-pad),
+new `_sanitize_restored_geometry` deferred via `_sanitizeRestoredGeometry`);
+`tests/test_selection_panel.py` (child-count assert + stretch asserts); the DUT-grid
+tests target row-layout objectNames instead of grid coordinates; the stretch child's
+size persists inside the six-value `Selection Splitter Sizes` payload (harmless —
+validation accepts exactly 6, legacy 5 pads 0).
+
+**Decisions pinned by tests:** handleWidth 8; card padding 8 (layout margins, ID-selector
+QSS); FT/CP page + content layout margins 0 (the card is the only inset); DUT rows wrap
+to fit 340 px (and 300 px offscreen) with no clipped control; temperatures grid
+left-aligned like every other row.
+
+- [x] **Step 1**: failing tests written (stretch sink, all-collapsed slack-below-last,
+      restore self-heal legacy 5-value + all-collapsed dirty + clean 6-value round
+      trip, DUT caption/group/fit/alignment, card surface, spacing constants) — RED
+      verified (ImportError / behavioral failures).
+- [x] **Step 2**: implemented (CollapsibleSection card + `make_stretch_child` +
+      `stretch_child_index` + sink-aware rebalance; UI file: stretch child, handleWidth
+      8, margin resets, temp row wrapper, DUT wrapped grid; workspace restore/sanitize/
+      default-size; STDF-Viewer chrome measure + card padding addend) — GREEN.
+- [x] **Step 3**: gates: full suite green; ruff + pylint (diffed against the 94376c1
+      baseline) on every touched file.
+- [x] **Step 4**: commit `fix(ui): coherent spacing, DUT groups and card surfaces in
+      the filters panel (issue #69)`.
+
+---
+
 ## Out of scope (do not pick up while executing)
 
 - zh_CN translations for the new strings (`.qm` regeneration is a separate task),

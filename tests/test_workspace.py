@@ -15,9 +15,18 @@ import tomlkit
 from PyQt5 import QtCore, QtGui, QtTest, QtWidgets
 
 import deps.workspace as workspace_mod
-from deps.CollapsibleSection import HEADER_HEIGHT_PX
+from deps.CollapsibleSection import (
+    CARD_BORDER_RADIUS_PX,
+    CARD_PADDING_PX,
+    HEADER_HEIGHT_PX,
+    STRETCH_OBJECT_NAME,
+    CollapsibleSection,
+)
 from deps.SharedSrc import SettingParams
-from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+from deps.ui.stdfViewer_MainWindows import (
+    SELECTION_HANDLE_WIDTH_PX,
+    Ui_MainWindow,
+)
 from deps.workspace import (
     FILTERS_SHORTCUT,
     RESET_LAYOUT_SHORTCUT,
@@ -63,6 +72,18 @@ def _make_window():
     ui.setupUi(window)
     window.ui = ui
     return window, ui
+
+
+def _install_with_settings(qapp, monkeypatch, settings):
+    """A real ``Workspace`` over a settings object the test owns (the
+    persistence and design-polish suites both install this way)."""
+    monkeypatch.setattr(workspace_mod, "getSetting", lambda: settings)
+    window, ui = _make_window()
+    workspace = install_workspace(window)
+    window.resize(1440, 847)
+    window.show()
+    qapp.processEvents()
+    return window, ui, workspace
 
 
 @pytest.fixture()
@@ -304,12 +325,14 @@ class TestGeometryEncoding:
     def test_splitter_sizes_round_trip(self, workspace_window, qapp):
         _, ui, _ = workspace_window
         splitter = ui.Selection_splitter
-        splitter.setSizes([200, 40, 0, 80, 40])
+        # six children since Task 10: five sections + the trailing stretch
+        splitter.setSizes([200, 40, 0, 80, 40, 30])
         qapp.processEvents()
         encoded = encode_splitter_sizes(splitter)
         assert isinstance(encoded, str) and encoded
         assert " " not in encoded  # compact JSON
         assert decode_splitter_sizes(encoded) == splitter.sizes()
+        assert len(decode_splitter_sizes(encoded)) == splitter.count() == 6
 
     def test_section_states_round_trip(self):
         states = {"section_tests": False, "section_files": True, "section_dut": True}
@@ -351,13 +374,7 @@ class TestGeometryEncoding:
 
 class TestWorkspacePersistence:
     def _install(self, qapp, monkeypatch, settings):
-        monkeypatch.setattr(workspace_mod, "getSetting", lambda: settings)
-        window, ui = _make_window()
-        workspace = install_workspace(window)
-        window.resize(1440, 847)
-        window.show()
-        qapp.processEvents()
-        return window, ui, workspace
+        return _install_with_settings(qapp, monkeypatch, settings)
 
     def test_install_restores_saved_layout(self, qapp, monkeypatch):
         settings = SettingParams()
@@ -429,12 +446,19 @@ class TestWorkspacePersistence:
         window, ui, workspace = self._install(qapp, monkeypatch, settings)
         splitter = ui.Selection_splitter
         # a non-default state: Files expanded while Tests, Sites & Heads and
-        # DUT stay collapsed (Temperatures stays hidden until a file loads)
+        # DUT stay collapsed (Temperatures stays hidden until a file loads).
+        # Six children since Task 10 — craft a clean geometry the app would
+        # persist (collapsed sections at their header height, the slack in
+        # Tests and the stretch child) so the restore path sees app-shaped
+        # sizes, not legacy dead bands.
         ui.section_files.setCollapsed(False)
         qapp.processEvents()
-        splitter.setSizes([200, 60, 0, 80, 60])
+        available = sum(splitter.sizes())
+        sizes = [available - 90 - 28 - 28 - 28, 90, 0, 28, 28, 0]
+        splitter.setSizes(sizes)
         qapp.processEvents()
         saved_sizes = splitter.sizes()
+        assert len(saved_sizes) == 6
         workspace.save_layout()  # dock state + both geometry fields
         assert settings.workspace.selection_splitter_sizes
         assert settings.workspace.section_states
@@ -444,7 +468,7 @@ class TestWorkspacePersistence:
         splitter2 = ui2.Selection_splitter
         qapp.processEvents()
         restored = splitter2.sizes()
-        assert len(restored) == splitter2.count() == 5
+        assert len(restored) == splitter2.count() == 6
         for got, want in zip(restored, saved_sizes, strict=True):
             assert abs(got - want) <= 6, f"restored {restored} vs saved {saved_sizes}"
         assert ui2.section_tests.isCollapsed() is False
@@ -465,10 +489,13 @@ class TestWorkspacePersistence:
         redistribute the restored sizes and fail this test."""
         settings = SettingParams()
         window, ui, workspace = self._install(qapp, monkeypatch, settings)
-        # saved state: Files expanded in a non-default size layout
+        # saved state: Files expanded in a non-default size layout; the six
+        # sizes are app-shaped (collapsed sections at the header height) so
+        # the restore is compared against a clean geometry
         ui.section_files.setCollapsed(False)
         qapp.processEvents()
-        ui.Selection_splitter.setSizes([300, 100, 0, 100, 100])
+        available = sum(ui.Selection_splitter.sizes())
+        ui.Selection_splitter.setSizes([available - 100 - 28 - 28 - 28, 100, 0, 28, 28, 0])
         qapp.processEvents()
         saved_sizes = ui.Selection_splitter.sizes()
         settings.workspace.layout_state = encode_layout_state(window)
@@ -483,7 +510,7 @@ class TestWorkspacePersistence:
         window2, ui2, workspace2 = self._install(qapp, monkeypatch, settings)
         qapp.processEvents()
         restored = ui2.Selection_splitter.sizes()
-        assert len(restored) == 5
+        assert len(restored) == 6
         for got, want in zip(restored, saved_sizes, strict=True):
             assert abs(got - want) <= 6, f"restored {restored} vs saved {saved_sizes}"
         # the saved states did apply (only the sizes were kept stable)
@@ -524,7 +551,7 @@ class TestWorkspacePersistence:
         # drag the handles into a non-default distribution; the collapse
         # states stay at their defaults (only Tests expanded)
         ui.section_temps.show()
-        splitter.setSizes([30, 200, 0, 100, 100])
+        splitter.setSizes([30, 200, 0, 100, 100, 0])
         qapp.processEvents()
         forced = splitter.sizes()
         states_before = {name: getattr(ui, name).isCollapsed() for name in SECTION_NAMES}
@@ -567,7 +594,7 @@ class TestCollapseRebalance:
         ui.section_sites_heads.setCollapsed(False)
         ui.section_dut.hide()
         qapp.processEvents()
-        splitter.setSizes([300, 100, 0, 100, 0])
+        splitter.setSizes([300, 100, 0, 100, 0, 0])
         qapp.processEvents()
         tests_idx = splitter.indexOf(ui.section_tests)
         files_idx = splitter.indexOf(ui.section_files)
@@ -603,6 +630,220 @@ class TestCollapseRebalance:
             assert abs(sizes[idx] - HEADER_HEIGHT_PX) <= 6, (name, sizes)
         assert sizes[splitter.indexOf(ui.section_temps)] == 0
         assert sizes[splitter.indexOf(ui.section_tests)] > 3 * HEADER_HEIGHT_PX
+
+
+class TestFiltersDesignPolish:
+    """Task 10 (user design ruling 2026-12-22, three screenshots): tight
+    vertical rhythm in the Filters dock — a trailing stretch child absorbs
+    every leftover pixel below the last section (screenshot 2's ~330 px
+    dead-band slots are gone), a stale pre-fix persisted geometry heals
+    itself at restore, every section content sits on a card surface and the
+    spacing constants are pinned."""
+
+    def test_splitter_shape_is_five_sections_plus_a_stretch_child(
+        self, workspace_window
+    ):
+        """The six-child splitter is the new stable shape: the five
+        ``CollapsibleSection``s in order, then the stretch sink."""
+        _, ui, workspace = workspace_window
+        splitter = ui.Selection_splitter
+        assert splitter.count() == 6
+        for index, name in enumerate(SECTION_NAMES):
+            section = splitter.widget(index)
+            assert section is getattr(ui, name)
+            assert isinstance(section, CollapsibleSection)
+        stretch = splitter.widget(5)
+        assert stretch is ui.Selection_stretch
+        assert stretch.objectName() == STRETCH_OBJECT_NAME
+        assert not isinstance(stretch, CollapsibleSection)
+        policy = stretch.sizePolicy().verticalPolicy()
+        assert policy == QtWidgets.QSizePolicy.Policy.Expanding
+        # the sink is floor-less: no explicit minimum, no effective hint
+        assert stretch.minimumSize().height() == 0
+        assert stretch.minimumSizeHint().height() <= 0
+        # every Workspace child iteration keeps seeing only the sections
+        assert workspace._sections() == [splitter.widget(i) for i in range(5)]
+
+    def test_spacing_and_card_constants_are_pinned(self, workspace_window):
+        """The compact scale the user ruling asks for: 8 px handles between
+        sections, content-hugging card surfaces with palette-role QSS, and
+        no double insets (the card padding is the only inset)."""
+        _, ui, _ = workspace_window
+        splitter = ui.Selection_splitter
+        assert splitter.handleWidth() == SELECTION_HANDLE_WIDTH_PX == 8
+        for name in SECTION_NAMES:
+            section = getattr(ui, name)
+            content = section.content()
+            card = content.parentWidget()
+            assert card.objectName() == "section_card", name
+            qss = card.styleSheet()
+            assert "background: palette(base)" in qss, name
+            assert "border: 1px solid palette(mid)" in qss, name
+            assert f"border-radius: {CARD_BORDER_RADIUS_PX}px" in qss, name
+            assert card.testAttribute(QtCore.Qt.WA_StyledBackground), name
+            margins = card.layout().contentsMargins()
+            assert (margins.left(), margins.top(), margins.right(), margins.bottom()) == (
+                CARD_PADDING_PX,
+                CARD_PADDING_PX,
+                CARD_PADDING_PX,
+                CARD_PADDING_PX,
+            ), name
+            # the header stays transparent (no card, no tint)
+            assert section.headerWidget().styleSheet() == ""
+        # the card padding is the ONLY inset: page and content layouts are
+        # flush so the screenshots' ~30 px stacked insets collapse to one
+        for layout in (
+            ui.verticalLayout_13,
+            ui.verticalLayout_15,
+            ui.verticalLayout_19,
+            ui.verticalLayout_temp,
+            ui.verticalLayout_sites_heads,
+            ui.verticalLayout_dut_contents,
+        ):
+            assert layout.contentsMargins() == QtCore.QMargins(0, 0, 0, 0)
+
+    def test_all_collapsed_slack_sits_below_the_last_section(
+        self, workspace_window, qapp
+    ):
+        """Screenshot 2's contract: after collapsing EVERY visible section
+        through the real wiring, each slot is the bare header and ALL of the
+        leftover space sits below the last section — never between the
+        headers. (Temperatures stays hidden without data: zero slot, no
+        handle.)"""
+        _, ui, _ = workspace_window
+        splitter = ui.Selection_splitter
+        for name in SECTION_NAMES:
+            getattr(ui, name).setCollapsed(True)  # the production wiring rebalances
+        qapp.processEvents()
+        sizes = splitter.sizes()
+        stretch_idx = splitter.indexOf(ui.Selection_stretch)
+        for index, name in enumerate(SECTION_NAMES):
+            if splitter.widget(index).isHidden():
+                assert sizes[index] == 0, (name, sizes)
+                continue
+            assert abs(sizes[index] - HEADER_HEIGHT_PX) <= 2, (name, sizes)
+        # the stretch child holds everything else (five visible children:
+        # four headers + the sink, separated by four handles)
+        visible = sum(
+            1 for i in range(splitter.count()) if not splitter.widget(i).isHidden()
+        )
+        available = splitter.height() - splitter.handleWidth() * (visible - 1)
+        assert sizes[stretch_idx] > available // 2, sizes
+        assert abs(sum(sizes) - available) <= 2, sizes
+        # and the visible children are stacked contiguously from the top:
+        # the stretch starts right below the last section's header
+        y = 0
+        for index in range(splitter.count()):
+            child = splitter.widget(index)
+            if child.isHidden():
+                continue
+            assert child.y() == y, (index, child.y(), y)
+            y += child.height() + splitter.handleWidth()
+        assert splitter.widget(stretch_idx).height() == sizes[stretch_idx]
+
+    def test_restore_self_heals_stale_collapsed_geometry(self, qapp, monkeypatch):
+        """A pre-fix config persisted dead bands (a collapsed section parked
+        at ~330 px). The restore must pin every collapsed section back to
+        its header height and re-assign the slack to the expanded peers —
+        the stale geometry may never re-appear at startup."""
+        settings = SettingParams()
+        window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
+        # the dirty LEGACY payload: five sizes (no stretch child yet), the
+        # collapsed Files section parked at 330 px; states are the defaults
+        settings.workspace.layout_state = encode_layout_state(window)
+        settings.workspace.selection_splitter_sizes = "[632, 28, 330, 28, 28]"
+        settings.workspace.section_states = encode_section_states(
+            {name: getattr(ui, name).isCollapsed() for name in SECTION_NAMES}
+        )
+        window.close()
+
+        window2, ui2, workspace2 = _install_with_settings(qapp, monkeypatch, settings)
+        qapp.processEvents()
+        splitter2 = ui2.Selection_splitter
+        sizes = splitter2.sizes()
+        tests_idx = splitter2.indexOf(ui2.section_tests)
+        files_idx = splitter2.indexOf(ui2.section_files)
+        # healed: the collapsed Files section sits at its header again
+        assert abs(sizes[files_idx] - HEADER_HEIGHT_PX) <= 2, sizes
+        # the slack went to the expanded Tests section, nothing is lost
+        assert sizes[tests_idx] > HEADER_HEIGHT_PX * 4, sizes
+        visible = sum(
+            1 for i in range(splitter2.count()) if not splitter2.widget(i).isHidden()
+        )
+        expected_total = splitter2.height() - splitter2.handleWidth() * (visible - 1)
+        assert abs(sum(sizes) - expected_total) <= 2, (sizes, expected_total)
+        # the saved states were still applied
+        assert ui2.section_tests.isCollapsed() is False
+        assert ui2.section_files.isCollapsed() is True
+        window2.close()
+
+    def test_restore_self_heals_an_all_collapsed_dirty_geometry(self, qapp, monkeypatch):
+        """Screenshot 2 as a persisted state: five ~330 px slots, every
+        section collapsed. After the restore every header sits at 28 px
+        stacked at the top and the whole dead-band height ends up in the
+        stretch child below the last section."""
+        settings = SettingParams()
+        window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
+        settings.workspace.layout_state = encode_layout_state(window)
+        settings.workspace.selection_splitter_sizes = "[330, 330, 330, 330, 330]"
+        settings.workspace.section_states = encode_section_states(
+            {name: True for name in SECTION_NAMES}
+        )
+        window.close()
+
+        window2, ui2, workspace2 = _install_with_settings(qapp, monkeypatch, settings)
+        qapp.processEvents()
+        splitter2 = ui2.Selection_splitter
+        sizes = splitter2.sizes()
+        stretch_idx = splitter2.indexOf(ui2.Selection_stretch)
+        for index, name in enumerate(SECTION_NAMES):
+            if splitter2.widget(index).isHidden():
+                assert sizes[index] == 0, (name, sizes)
+                continue
+            assert abs(sizes[index] - HEADER_HEIGHT_PX) <= 2, (name, sizes)
+        assert sizes[stretch_idx] > 0, sizes
+        visible = sum(
+            1 for i in range(splitter2.count()) if not splitter2.widget(i).isHidden()
+        )
+        available = splitter2.height() - splitter2.handleWidth() * (visible - 1)
+        assert abs(sum(sizes) - available) <= 2, sizes
+        y = 0
+        for index in range(splitter2.count()):
+            child = splitter2.widget(index)
+            if child.isHidden():
+                continue
+            assert child.y() == y, (index, child.y(), y)
+            y += child.height() + splitter2.handleWidth()
+        window2.close()
+
+    def test_clean_persisted_geometry_round_trips_untouched(self, qapp, monkeypatch):
+        """An app-shaped six-value payload (collapsed sections at the header
+        height, honest expanded sizes, a stretch value) restores verbatim —
+        the sanitize pass must not distort geometry that has nothing to
+        heal."""
+        settings = SettingParams()
+        window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
+        splitter = ui.Selection_splitter
+        ui.section_files.setCollapsed(False)
+        qapp.processEvents()
+        available = sum(splitter.sizes())
+        splitter.setSizes([available - 120 - 28 - 28 - 28 - 44, 120, 0, 28, 28, 44])
+        qapp.processEvents()
+        saved_sizes = splitter.sizes()
+        settings.workspace.layout_state = encode_layout_state(window)
+        settings.workspace.selection_splitter_sizes = encode_splitter_sizes(splitter)
+        settings.workspace.section_states = encode_section_states(
+            {name: getattr(ui, name).isCollapsed() for name in SECTION_NAMES}
+        )
+        window.close()
+
+        window2, ui2, workspace2 = _install_with_settings(qapp, monkeypatch, settings)
+        qapp.processEvents()
+        restored = ui2.Selection_splitter.sizes()
+        assert len(restored) == 6
+        for got, want in zip(restored, saved_sizes, strict=True):
+            assert abs(got - want) <= 6, f"restored {restored} vs saved {saved_sizes}"
+        window2.close()
 
 
 ROOT = Path(__file__).resolve().parent.parent

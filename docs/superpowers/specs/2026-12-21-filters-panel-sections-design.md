@@ -80,9 +80,55 @@ User decisions (from the brainstorm):
   drag, so the classic "Filters" title bar — the battle-tested drag/dock/float path —
   was restored. This supersedes both the grip-strip decision below and the issue's
   literal blank-widget prescription.
+- **Design polish**: **update 2026-12-22 (user ruling, three screenshots — Task 10)**:
+  after live testing the user reported "too many vertical spaces", "DUT subcategories
+  (Supersede and Result) misplaced" and "the CollapsibleSection container has no
+  background", and ruled the panel must look modern and coherent. Decisions:
 
 My calls (vetoable, marked in the plan):
 
+- **Stretch sink child** (Task 10 mechanism, implements the 2026-12-22 design ruling):
+  `Selection_splitter` gains a sixth, trailing child — a
+  plain, minimum-0, vertically-Expanding widget (`splitter_stretch`). The collapse
+  rebalance and the default-size math treat it as weight 0 (sections keep priority):
+  whatever no section may take — an all-collapsed sidebar's freed space, the
+  leftover when every expanded peer sits at its floor — lands in the sink BELOW the
+  last section, never as dead bands between the 28 px headers.
+- **Self-healing restore** (Task 10, same ruling): configs persisted before the fix
+  carry dead bands inside `Selection Splitter Sizes`. At startup the restore accepts
+  the six-value shape and the legacy five-value shape (zero-padding the sink value),
+  then a sanitize pass pins every COLLAPSED section restored taller than header + 8 px
+  back to its header height and re-assigns the slack to the expanded peers
+  proportionally (rounding remainder to the sink). Expanded sections keep their
+  restored sizes. The pass runs deferred (next event-loop turn) so it heals the
+  geometry Qt's first-layout rescale produces, not the pre-show approximation. Live
+  window resizes still rescale the splitter proportionally (Qt fundamental) — the
+  startup heal is the contract, not continuous pinning.
+  - **DUT grid = caption-led groups** (supersedes the "issue #210 grid coordinates
+    kept" note from the Task 4 table): the small-caps `SUPERSEDE` / `RESULT`
+    captions LEAD their groups in the SITES/HEADS house style; controls are
+    compact, left-aligned rows that wrap instead of spreading across stretched
+    columns. Reading order: SUPERSEDE → Default | Latest Only → Keep All (R&R) →
+    Match wafer dies by (X, Y) → Excluded chip + Reset (hidden until exclusions) →
+    RESULT → All | Pass Only → Fail Only → Exclude Aborted. Every `objectName`,
+    connection and issue #210 semantic survives; the row structure only changes
+    layout membership. Measured with the bundled JetBrains Mono at the app default
+    size, every row fits a 300 px dock except the unwrappable "Match wafer dies by
+    (X, Y)" checkbox (297 px), which fits the default 340 px dock with ~25 px to
+    spare; the layout's honest minimum width keeps the dock from being dragged into
+    clip territory for every other row. The temperatures grid gets the same
+    left-aligned trailing-spacer treatment (it used to spread edge to edge).
+  - **Card surface**: each section's content is wrapped in a card — `palette(base)`
+    fill, 1 px `palette(mid)` border, 8 px radius — via palette-role QSS on a
+    wrapper (`QWidget#section_card` ID selector so the rule never cascades into the
+    content's children; QSS box padding does not reach plain-QWidget layouts, so the
+    padding is the wrapper layout's 8 px contents margins). The header stays
+    transparent; the accent-bar delegate and SELECTION_TINT visuals are untouched.
+  - **Spacing scale**: `Selection_splitter` handleWidth 10 → 8 (the handle IS the
+    inter-section gap); the card padding is the ONLY inset — the page/content
+    layouts (FT/CP pages, Files, Temperatures, Sites & Heads, DUT) drop their old
+    10 px / style-default margins to 0, collapsing the screenshots' ~30 px stacked
+    insets to a single 9 px card edge-to-content inset.
 - **Temperatures becomes its own fifth collapsible section** between Files and
   Sites & Heads (it is a runtime-built `QGroupBox` pinned to `Selection_splitter`
   today). Visibility rule preserved: hidden until ≥ 2 temperature groups; when it

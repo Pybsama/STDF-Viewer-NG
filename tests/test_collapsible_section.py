@@ -10,7 +10,10 @@ runtime wiring and geometry persistence key on. The ``SelectionSplitter``
 tests pin the double-click ``sizesReset`` request and the post-collapse
 rebalance that hands the freed space to the expanded sections — in the
 expansion direction too, where a re-fit section takes its extra height
-back from the peers.
+back from the peers. Task 10 (user design ruling 2026-12-22) adds the card
+surface (palette-role QSS around the content) and the trailing stretch
+child the splitter uses as the leftover-space sink when every section is
+collapsed — slack ends up below the last section, never between headers.
 """
 
 import os
@@ -21,10 +24,15 @@ from PyQt5 import QtCore, QtTest, QtWidgets
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from deps.CollapsibleSection import (
+    CARD_BORDER_RADIUS_PX,
+    CARD_PADDING_PX,
     HEADER_HEIGHT_PX,
+    STRETCH_OBJECT_NAME,
     CollapsibleSection,
     SelectionSplitter,
     SelectionSplitterHandle,
+    make_stretch_child,
+    stretch_child_index,
 )
 
 
@@ -130,6 +138,63 @@ class TestCollapsibleSection:
         finally:
             _close(section)
 
+    def test_content_gets_card_surface(self, qapp):
+        """Task 10 (user ruling 2026-12-22, screenshot 3): the content is
+        wrapped in a card — palette(base) fill, subtle palette(mid) border,
+        rounded corners and an inner padding. Palette roles only (no
+        hardcoded colors, theme-safe); the header stays transparent and the
+        card hides/shows with the collapse state."""
+        section, content = _make_section()
+        try:
+            section.show()
+            qapp.processEvents()
+            card = content.parentWidget()
+            assert card is not None and card is not section
+            assert card.objectName() == "section_card"
+            # palette-role QSS on the card itself (an ID selector so the
+            # rule never cascades into the content's children)
+            qss = card.styleSheet()
+            assert "palette(base)" in qss
+            assert "palette(mid)" in qss
+            assert f"border-radius: {CARD_BORDER_RADIUS_PX}px" in qss
+            assert card.testAttribute(QtCore.Qt.WA_StyledBackground)
+            # the padding is a real layout margin (QSS padding does not
+            # propagate into plain-QWidget layouts)
+            margins = card.layout().contentsMargins()
+            assert (
+                margins.left()
+                == margins.top()
+                == margins.right()
+                == margins.bottom()
+                == CARD_PADDING_PX
+            )
+            # the header stays transparent
+            assert section.headerWidget().styleSheet() == ""
+            # the card follows the collapse state
+            section.setCollapsed(True)
+            assert not card.isVisibleTo(section)
+            section.setCollapsed(False)
+            assert card.isVisibleTo(section)
+        finally:
+            _close(section)
+
+    def test_content_replacement_rewraps_the_card(self, qapp):
+        """A second ``setContent`` call swaps the card's guest and hands the
+        old widget back to the caller (ownership contract)."""
+        section, first = _make_section()
+        try:
+            replacement = QtWidgets.QLabel("other")
+            section.setContent(replacement)
+            try:
+                assert section.content() is replacement
+                assert replacement.parentWidget().objectName() == "section_card"
+                assert replacement.isVisibleTo(section)
+                assert first.parent() is None
+            finally:
+                replacement.deleteLater()
+        finally:
+            _close(section)
+
 
 def _make_section_splitter(qapp):
     """Vertical splitter with three sections, fixed at 400x512 so the
@@ -208,15 +273,17 @@ class TestSelectionSplitter:
         """Expansion direction of the rebalance (Task 3 reviewer deferral):
         a collapsed middle parked at a dragged-out 200 px re-fits to its
         expanded size hint and the freed (or needed) space flows through the
-        expanded peers, with the total conserved."""
+        expanded peers, with the total conserved. (The card wrapper of Task
+        10 raised each section's minimum above 50/250 px, so the parked
+        sizes sit a bit above the old 50/250 values.)"""
         splitter, sections = _make_section_splitter(qapp)
         middle = sections[1]
         try:
             middle.setCollapsed(True)
-            splitter.setSizes([50, 200, 250])
+            splitter.setSizes([80, 200, 220])
             qapp.processEvents()
             before = splitter.sizes()
-            assert before == [50, 200, 250]
+            assert before == [80, 200, 220]
             middle.setCollapsed(False)
             splitter.rebalanceAfterCollapse(middle)
             qapp.processEvents()
@@ -226,5 +293,82 @@ class TestSelectionSplitter:
             # the total is conserved and the delta moved through the peers
             assert sum(after) == sum(before) == 500
             assert after[0] > before[0] and after[2] > before[2]
+        finally:
+            _close(splitter)
+
+
+def _make_section_splitter_with_stretch(qapp):
+    """Like ``_make_section_splitter``, but with the trailing stretch child
+    the production splitter carries (Task 10): 3 sections + sink, fixed at
+    400x552 so the handles (3 x 6 px) leave exactly 534 px for the children
+    and ``setSizes([300, 100, 100, 34])`` sticks verbatim."""
+    splitter = SelectionSplitter(QtCore.Qt.Vertical)
+    splitter.setHandleWidth(6)
+    sections = []
+    for title in ("Files", "Tests", "Sites"):
+        section, _content = _make_section(title, f"section_{title.lower()}")
+        sections.append(section)
+        splitter.addWidget(section)
+    stretch = make_stretch_child()
+    splitter.addWidget(stretch)
+    assert stretch.objectName() == STRETCH_OBJECT_NAME
+    assert stretch_child_index(splitter) == 3
+    splitter.setFixedSize(QtCore.QSize(400, 300 + 100 + 100 + 34 + 3 * 6))
+    splitter.show()
+    qapp.processEvents()
+    splitter.setSizes([300, 100, 100, 34])
+    qapp.processEvents()
+    return splitter, sections
+
+
+class TestStretchChild:
+    """Task 10 (user ruling 2026-12-22, screenshot 2): when NO peer can
+    take the freed space (every section collapsed) the slack ends up in the
+    trailing stretch child — headers stacked at the top, empty dock below —
+    never between the sections."""
+
+    def test_all_collapsed_slack_sits_in_the_stretch_child(self, qapp):
+        splitter, sections = _make_section_splitter_with_stretch(qapp)
+        try:
+            assert splitter.sizes() == [300, 100, 100, 34]
+            for section in sections:
+                section.setCollapsed(True)
+                splitter.rebalanceAfterCollapse(section)
+            qapp.processEvents()
+            sizes = splitter.sizes()
+            # every header sits at the bare 28 px (+- 2) ...
+            for size, section in zip(sizes[:3], sections, strict=True):
+                assert abs(size - HEADER_HEIGHT_PX) <= 2, (section.objectName(), sizes)
+            # ... and ALL of the freed space sits below the last section
+            assert sizes[3] > 400, sizes
+            assert abs(sum(sizes) - 534) <= 2, sizes
+        finally:
+            _close(splitter)
+
+    def test_expanding_takes_the_need_from_the_stretch_child_first(self, qapp):
+        """Sections keep priority: when a collapsed section expands, the
+        extra height it needs is paid by the stretch child's slack before
+        any sibling is asked."""
+        splitter, sections = _make_section_splitter_with_stretch(qapp)
+        try:
+            for section in sections:
+                section.setCollapsed(True)
+                splitter.rebalanceAfterCollapse(section)
+            qapp.processEvents()
+            before = splitter.sizes()
+            stretch_before = before[3]
+            sections[0].setCollapsed(False)
+            splitter.rebalanceAfterCollapse(sections[0])
+            qapp.processEvents()
+            after = splitter.sizes()
+            need = sections[0].sizeHint().height() - HEADER_HEIGHT_PX
+            assert need > 0
+            # the expanded section sits at its hint and the stretch paid
+            assert abs(after[0] - sections[0].sizeHint().height()) <= 4, after
+            assert abs(after[3] - (stretch_before - need)) <= 3, after
+            # the still-collapsed siblings never moved
+            assert abs(after[1] - HEADER_HEIGHT_PX) <= 2
+            assert abs(after[2] - HEADER_HEIGHT_PX) <= 2
+            assert abs(sum(after) - sum(before)) <= 3
         finally:
             _close(splitter)

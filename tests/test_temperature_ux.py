@@ -1007,8 +1007,9 @@ class TestTemperatureSelectionSection:
         holder.ui.Selection_splitter.deleteLater()
 
     def test_section_content_margins_match_file_selection(self, qapp, main_window_module):
-        # the checkboxes must not sit flush against the section edges — the
-        # UI-built content layouts carry the (style-default) padding
+        # Task 10 (user ruling 2026-12-22): the card wrapper is the ONLY
+        # inset — the content layouts are flush (no double padding against
+        # the card), and the card carries the palette-role QSS surface
         from unittest.mock import MagicMock
 
         di = MagicMock()
@@ -1019,11 +1020,16 @@ class TestTemperatureSelectionSection:
         main_window_module.MyWindow.refreshTemperatureCheckbox(holder)
         margins = holder.ui.verticalLayout_temp.contentsMargins()
         reference = holder.ui.verticalLayout_19.contentsMargins()
-        assert margins == reference
-        assert margins.left() > 0
-        assert margins.top() > 0
-        assert margins.right() > 0
-        assert margins.bottom() > 0
+        assert margins == reference == QtCore.QMargins(0, 0, 0, 0)
+        # the checkboxes do not sit flush against the section edges: the
+        # card wrapper around the content owns the padding now
+        from deps.CollapsibleSection import CARD_PADDING_PX
+
+        card = holder.ui.section_temps.content().parentWidget()
+        assert card.objectName() == "section_card"
+        card_margins = card.layout().contentsMargins()
+        assert card_margins.left() == card_margins.right() == CARD_PADDING_PX
+        assert "palette(base)" in card.styleSheet()
         holder.ui.Selection_splitter.deleteLater()
 
 

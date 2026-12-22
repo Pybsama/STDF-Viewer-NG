@@ -24,7 +24,13 @@ import pytest
 from PyQt5 import QtCore, QtTest, QtWidgets
 from PyQt5.QtGui import QKeySequence, QStandardItem, QStandardItemModel
 
-from deps.CollapsibleSection import BADGE_OBJECT_NAME, CollapsibleSection, SelectionSplitter
+from deps.CollapsibleSection import (
+    BADGE_OBJECT_NAME,
+    CARD_PADDING_PX,
+    STRETCH_OBJECT_NAME,
+    CollapsibleSection,
+    SelectionSplitter,
+)
 from deps.SharedSrc import tab
 from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
 
@@ -71,6 +77,40 @@ def panel(qapp):
     window.deleteLater()
 
 
+# the DUT control rows, in grid order (Task 10 labeled-group structure;
+# row layouts carry the controls so the row budget math can target them)
+DUT_ROWS = (
+    "horizontalLayout_dut_supersede_row",
+    "horizontalLayout_dut_keepall_row",
+    "horizontalLayout_dut_match_row",
+    "horizontalLayout_dut_excluded_row",
+    "horizontalLayout_dut_result_row",
+    "horizontalLayout_dut_fail_row",
+    "horizontalLayout_dut_abort_row",
+)
+
+# the DUT caption labels
+DUT_LABELS = ("supersede_lbl", "result_lbl")
+
+# every DUT control that must be visible (the exclusion chip + Reset only
+# appear when manual exclusions exist)
+DUT_CONTROLS = (
+    "supersedeDefault_rb",
+    "supersedeLatest_rb",
+    "supersedeKeepAll_rb",
+    "matchWaferXY_cb",
+    "resultAll_rb",
+    "resultPass_rb",
+    "resultFail_rb",
+    "excludeAborted_cb",
+)
+
+# the default Filters dock width (deps/workspace.py) and the narrower drag
+# target the user ruling calls out
+DOCK_DEFAULT_WIDTH_PX = 340
+DOCK_NARROW_WIDTH_PX = 300
+
+
 def _has_ancestor(obj, section):
     """Whether ``section`` is an ancestor of a widget or a layout."""
     while obj is not None:
@@ -81,18 +121,25 @@ def _has_ancestor(obj, section):
 
 
 class TestSelectionPanelStructure:
-    def test_splitter_holds_five_sections_in_order(self, panel):
+    def test_splitter_holds_five_sections_and_a_stretch_child_in_order(self, panel):
+        """Task 10: the five sections keep their order and the trailing
+        stretch child (the leftover-space sink) is the sixth and last
+        splitter child."""
         window, ui = panel
         sp = ui.Selection_splitter
         assert isinstance(sp, SelectionSplitter)
         assert sp.orientation() == 2  # Qt.Vertical
-        assert sp.count() == len(SECTIONS)
+        assert sp.count() == len(SECTIONS) + 1
         for index, (name, title) in enumerate(SECTIONS):
             section = sp.widget(index)
             assert section is getattr(ui, name)
             assert isinstance(section, CollapsibleSection)
             assert section.objectName() == name
             assert section.title() == title
+        stretch = sp.widget(len(SECTIONS))
+        assert stretch is ui.Selection_stretch
+        assert stretch.objectName() == STRETCH_OBJECT_NAME
+        assert not isinstance(stretch, CollapsibleSection)
 
     def test_tests_section_wraps_the_stacked_widget(self, panel):
         window, ui = panel
@@ -670,3 +717,140 @@ class TestRetranslate:
         ui.tabControl.setCurrentIndex(tab.Info)
         holder._retranslateFiltersPanel()
         assert ui.section_tests.title() == "T:Tests"
+
+
+class TestDutGridGroups:
+    """Task 10 (user report 2026-12-22, screenshot 3): the SUPERSEDE and
+    RESULT captions lead their groups in the SITES/HEADS house style, every
+    control row is left-aligned, and nothing clips at the dock's default
+    340 px width — the rows wrap onto their own compact rows instead of
+    spreading across stretched columns or eliding."""
+
+    def test_sub_labels_lead_their_groups(self, panel):
+        window, ui = panel
+        grid = ui.gridLayout_dut_select
+
+        def pos(item):
+            return grid.getItemPosition(grid.indexOf(item))
+
+        # the SUPERSEDE caption is the grid's first row, leading its group
+        assert pos(ui.supersede_lbl)[:2] == (0, 0)
+        supersede_row = pos(ui.horizontalLayout_dut_supersede_row)
+        assert supersede_row[0] > 0 and supersede_row[1] == 0
+        # the group reads caption -> controls: Default | Latest Only, then
+        # Keep All (R&R) wrapped onto its own row, then the Match-wafer
+        # option that belongs to the supersede modes
+        assert pos(ui.horizontalLayout_dut_keepall_row)[0] == supersede_row[0] + 1
+        match_row = pos(ui.horizontalLayout_dut_match_row)
+        assert match_row[0] == supersede_row[0] + 2
+        assert ui.horizontalLayout_dut_supersede_row.indexOf(ui.supersedeDefault_rb) >= 0
+        assert ui.horizontalLayout_dut_supersede_row.indexOf(ui.supersedeLatest_rb) >= 0
+        assert ui.horizontalLayout_dut_keepall_row.indexOf(ui.supersedeKeepAll_rb) >= 0
+        assert ui.horizontalLayout_dut_match_row.indexOf(ui.matchWaferXY_cb) >= 0
+        # the exclusion chip + Reset keep their own row (issue #210)
+        excluded_row = pos(ui.horizontalLayout_dut_excluded_row)
+        assert excluded_row[0] == match_row[0] + 1
+        assert ui.horizontalLayout_dut_excluded_row.indexOf(ui.excludedDuts_lbl) >= 0
+        assert ui.horizontalLayout_dut_excluded_row.indexOf(ui.excludedReset_btn) >= 0
+        # the RESULT caption leads the result radios, after the whole
+        # SUPERSEDE group
+        result_lbl_row = pos(ui.result_lbl)
+        assert result_lbl_row[0] == excluded_row[0] + 1
+        assert result_lbl_row[1] == 0
+        result_row = pos(ui.horizontalLayout_dut_result_row)
+        assert result_row[0] == result_lbl_row[0] + 1
+        assert ui.horizontalLayout_dut_result_row.indexOf(ui.resultAll_rb) >= 0
+        assert ui.horizontalLayout_dut_result_row.indexOf(ui.resultPass_rb) >= 0
+        # Fail Only and Exclude Aborted wrap onto their own rows rather
+        # than overflowing the dock (reading order: All, Pass, Fail, Abort)
+        assert pos(ui.horizontalLayout_dut_fail_row)[0] == result_row[0] + 1
+        assert ui.horizontalLayout_dut_fail_row.indexOf(ui.resultFail_rb) >= 0
+        assert pos(ui.horizontalLayout_dut_abort_row)[0] == result_row[0] + 2
+        assert ui.horizontalLayout_dut_abort_row.indexOf(ui.excludeAborted_cb) >= 0
+
+    def test_every_dut_row_hint_fits_both_dock_budgets(self, panel):
+        """Row budget math (the layout contract the live-dock test pins
+        visually): each single-column row's hint plus the card chrome must
+        fit the default 340 px dock AND the narrower 300 px target."""
+        window, ui = panel
+        grid = ui.gridLayout_dut_select
+        card_chrome = 2 * CARD_PADDING_PX + 2  # padding + the 1 px borders
+        for row_layout_name in DUT_ROWS:
+            row = getattr(ui, row_layout_name)
+            position = grid.getItemPosition(grid.indexOf(row))
+            item = grid.itemAtPosition(position[0], position[1])
+            assert item is row, row_layout_name
+            hint = item.sizeHint().width()
+            assert hint + card_chrome <= DOCK_DEFAULT_WIDTH_PX, (row_layout_name, hint)
+            assert hint + card_chrome <= DOCK_NARROW_WIDTH_PX, (row_layout_name, hint)
+
+    def test_controls_stay_visible_at_default_and_narrow_dock_widths(
+        self, panel, qapp
+    ):
+        """No clipping (screenshot 3 clipped 'Exclude Aborted'): with the
+        DUT section expanded, every control's geometry stays inside the
+        content area at a 340 px and a 300 px sidebar width."""
+        window, ui = panel
+        section = ui.section_dut
+        section.setCollapsed(False)
+        splitter = ui.Selection_splitter
+        content = section.content()
+        try:
+            window.show()
+            qapp.processEvents()
+            for width in (DOCK_DEFAULT_WIDTH_PX, DOCK_NARROW_WIDTH_PX):
+                splitter.setFixedWidth(width)
+                qapp.processEvents()
+                assert content.isVisibleTo(window)
+                for name in DUT_CONTROLS + DUT_LABELS:
+                    widget = getattr(ui, name)
+                    if not widget.isVisibleTo(section):
+                        continue  # the hidden exclusion chip only shows on use
+                    top_left = widget.mapTo(content, QtCore.QPoint(0, 0))
+                    bottom_right = widget.mapTo(
+                        content, QtCore.QPoint(widget.width(), widget.height())
+                    )
+                    assert top_left.x() >= 0 and top_left.y() >= 0, (name, width)
+                    assert bottom_right.x() <= content.width(), (name, width, content.width())
+                    assert bottom_right.y() <= content.height(), (name, width)
+        finally:
+            splitter.setFixedWidth(16777215)
+            window.close()
+
+    def test_rows_are_left_aligned_and_labels_are_small_caps(self, panel, qapp):
+        """House style: every caption and control ROW starts at the card's
+        left edge — no stretched-column spreads (screenshot 3 spread the
+        radios across the full dock width). Controls keep their hint width;
+        the rows' trailing spacers absorb the rest."""
+        window, ui = panel
+        ui.section_dut.setCollapsed(False)
+        window.show()
+        qapp.processEvents()
+        content = ui.section_dut.content()
+        content_width = content.width()
+        grid = ui.gridLayout_dut_select
+        try:
+            # each row layout's leading widget sits flush at the content's
+            # left edge (the card padding applies around the content)
+            for row_layout_name in DUT_ROWS:
+                row = getattr(ui, row_layout_name)
+                for i in range(row.count()):
+                    widget = row.itemAt(i).widget()
+                    if widget is None or not widget.isVisibleTo(ui.section_dut):
+                        continue
+                    x = widget.mapTo(content, QtCore.QPoint(0, 0)).x()
+                    assert x == 0, (row_layout_name, x)
+                    break
+            for name in DUT_LABELS:
+                label = getattr(ui, name)
+                assert label.mapTo(content, QtCore.QPoint(0, 0)).x() == 0, name
+            # every control keeps trailing space: hint-sized, never spread
+            # across the row (the caption labels live in grid cells and may
+            # stretch their box — their painted text stays left-aligned)
+            for name in DUT_CONTROLS:
+                widget = getattr(ui, name)
+                assert widget.width() <= widget.sizeHint().width() + 2, name
+                assert widget.width() < content_width - CARD_PADDING_PX, name
+            assert grid.columnCount() == 1  # one wrapped row per grid line
+        finally:
+            window.close()

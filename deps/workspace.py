@@ -21,7 +21,11 @@ import json
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from deps.CollapsibleSection import CollapsibleSection
+from deps.CollapsibleSection import (
+    HEADER_HEIGHT_PX,
+    CollapsibleSection,
+    stretch_child_index,
+)
 from deps.SharedSrc import convert2QIcon, getSetting
 
 SELECTION_DOCK_OBJECT_NAME = "dockSelection"
@@ -31,6 +35,13 @@ DEFAULT_STATS_HEIGHT = 166
 FILTERS_SHORTCUT = "Ctrl+Shift+F"
 STATS_SHORTCUT = "Ctrl+Shift+T"
 RESET_LAYOUT_SHORTCUT = "Ctrl+Shift+R"
+
+# Task 10 (user ruling 2026-12-22): a restored COLLAPSED section may ride
+# this much above its header height before the sanitize pass pins it down —
+# live window resizes rescale the splitter proportionally, so a few pixels
+# of inflation is honest user geometry, anything past this is a pre-fix
+# dead band (the screenshot-2 slots) that must self-heal.
+RESTORE_COLLAPSED_SLACK_PX = 8
 
 DEFAULT_COLLAPSED: dict[str, bool] = {
     # fork(falbany): issue #69 — keyed by section objectName (also the
@@ -189,7 +200,10 @@ class Workspace:
         # (user-reported: a collapsed section kept its old splitter slot and
         # left a blank dead band under the header). The toggled section is
         # pinned at its current sizeHint (the bare 28 px header when
-        # collapsed) and the freed space flows to the expanded sections.
+        # collapsed) and the freed space flows to the expanded sections —
+        # Task 10 (user ruling 2026-12-22): when NO section is expanded the
+        # slack sinks below the last section into the trailing stretch
+        # child, never between the headers.
         # The restore path blocks the sections' signals while it re-applies
         # the saved flags (_restore_section_states) — there the restored
         # sizes must win, not a mid-restore rebalance.
@@ -211,6 +225,15 @@ class Workspace:
             # cannot fight the restored geometry
             self._restore_splitter_sizes(config.selection_splitter_sizes)
             self._restore_section_states(config.section_states)
+            # fork(falbany): issue #69 Task 10 (user ruling 2026-12-22) —
+            # configs written before the stretch-child/sanitize work carry
+            # dead bands inside the persisted sizes (a collapsed section
+            # parked at ~330 px); applying them verbatim re-opens the
+            # screenshot-2 geometry at every launch. The heal is DEFERRED
+            # like the fresh-install pin below: the dock's final height
+            # only exists after the first layout pass, and a sanitize run
+            # before it would itself be rescaled by the pending layout.
+            QtCore.QTimer.singleShot(0, self._sanitizeRestoredGeometry)
         else:
             self._apply_default_layout()
             # fork(falbany): issue #69 — the fresh-install sidebar gets the
@@ -308,11 +331,81 @@ class Workspace:
         return sections
 
     def _restore_splitter_sizes(self, text: str) -> None:
-        """Apply saved splitter sizes when their count still matches."""
+        """Apply saved splitter sizes when their count still matches.
+
+        Task 10 (user ruling 2026-12-22): the splitter carries six children
+        since the stretch sink landed, so valid payloads have six values.
+        A five-value payload is the legacy pre-stretch shape: the missing
+        trailing value (the sink) is zero-padded so the user's section
+        geometry still restores — the sanitize pass heals the dead bands
+        those legacy payloads contain. Anything else falls back to the
+        default layout.
+        """
         splitter = self.window.ui.Selection_splitter
         sizes = decode_splitter_sizes(text)
-        if sizes is not None and len(sizes) == splitter.count():
+        if sizes is None:
+            return
+        count = splitter.count()
+        if len(sizes) == count:
             splitter.setSizes(sizes)
+        elif len(sizes) == count - 1:
+            splitter.setSizes(sizes + [0])
+
+    def _sanitizeRestoredGeometry(self) -> None:
+        """Deferred sanitize call (see ``__init__`` and
+        ``_sanitize_restored_geometry``). Never raises: the window may
+        already have been closed and destroyed by the time the event loop
+        delivers the deferred call."""
+        with contextlib.suppress(RuntimeError):
+            self._sanitize_restored_geometry()
+
+    def _sanitize_restored_geometry(self) -> None:
+        """Self-heal stale dead-band geometry baked into persisted sizes.
+
+        Task 10 (user ruling 2026-12-22): every COLLAPSED section restored
+        taller than its header plus ``RESTORE_COLLAPSED_SLACK_PX`` is pinned
+        down to the header height; its slack flows to the expanded peers
+        (proportionally to their restored sizes) with any rounding remainder
+        going to the stretch child. Expanded sections keep their restored
+        sizes — the user's honest geometry never gets rewritten here.
+        """
+        splitter = self.window.ui.Selection_splitter
+        sizes = splitter.sizes()
+        ceiling = HEADER_HEIGHT_PX + RESTORE_COLLAPSED_SLACK_PX
+        slack = 0
+        changed = False
+        for section in self._sections():
+            if not section.isCollapsed():
+                continue
+            index = splitter.indexOf(section)
+            if not 0 <= index < len(sizes) or sizes[index] <= ceiling:
+                continue
+            slack += sizes[index] - HEADER_HEIGHT_PX
+            sizes[index] = HEADER_HEIGHT_PX
+            changed = True
+        if not changed:
+            return
+        peer_indexes = [
+            splitter.indexOf(section)
+            for section in self._sections()
+            if not section.isCollapsed() and 0 <= splitter.indexOf(section) < len(sizes)
+        ]
+        peer_sizes = [sizes[i] for i in peer_indexes]
+        peer_sum = sum(peer_sizes)
+        if peer_sum > 0 and slack > 0:
+            allocated = 0
+            running = 0
+            for j, index in enumerate(peer_indexes):
+                running += peer_sizes[j]
+                share = slack * running // peer_sum - allocated
+                allocated += share
+                sizes[index] += share
+            slack -= allocated
+        if slack > 0:
+            stretch = stretch_child_index(splitter)
+            if stretch >= 0:
+                sizes[stretch] += slack
+        splitter.setSizes(sizes)
 
     def _restore_section_states(self, text: str) -> None:
         """Apply saved collapse flags for the sections still known."""
@@ -340,11 +433,16 @@ class Workspace:
         zero, and the expanded children share out the remaining height in
         proportion to their size hints. Raw hint weights would not do:
         ``setSizes`` scales them to fill the free space, which would inflate
-        the collapsed sections past their header height.
+        the collapsed sections past their header height. Task 10 (user
+        ruling 2026-12-22): the trailing stretch child is weight 0 like the
+        collapsed sections — sections keep priority; when NO section is
+        expanded the whole pool sinks below the last section instead of
+        inflating headers.
         """
         splitter = self.window.ui.Selection_splitter
         count = splitter.count()
         available = sum(splitter.sizes())
+        stretch = stretch_child_index(splitter)
         sizes = [0] * count
         expanded: list[int] = []
         for i in range(count):
@@ -353,12 +451,19 @@ class Workspace:
                 continue
             if widget.isHidden():
                 continue  # stays at zero while hidden
+            if i == stretch:
+                continue  # the sink receives the leftover, never a share
             if isinstance(widget, CollapsibleSection) and widget.isCollapsed():
                 sizes[i] = max(widget.minimumSizeHint().height(), 1)
             else:
                 expanded.append(i)
         pool = available - sum(sizes)
-        if not expanded or pool <= 0:
+        if not expanded:
+            if stretch >= 0:
+                sizes[stretch] = max(pool, 0)
+            splitter.setSizes(sizes)
+            return
+        if pool <= 0:
             splitter.setSizes(sizes)
             return
         hints = [max(splitter.widget(i).sizeHint().height(), 1) for i in expanded]

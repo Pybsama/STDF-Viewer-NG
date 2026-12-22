@@ -12,10 +12,22 @@ collapse animation. Every color comes from the application palette so both
 themes work with no hardcoded values — the badge pill stylesheet uses
 ``palette(...)`` roles only (see ``deps/theme.py``).
 
+Task 10 (user design ruling 2026-12-22): each section's content sits on a
+card — a wrapper widget with ``palette(base)`` fill, a subtle 1 px
+``palette(mid)`` border, rounded corners and an inner padding, all through
+palette-role QSS so a live theme switch re-resolves them. The header stays
+transparent. The content itself is the widget the caller installed
+(``content()`` keeps returning it); the card is an implementation detail
+around it.
+
 ``SelectionSplitter`` hosts the sections: double-clicking any handle
 announces ``sizesReset`` so the owner can re-apply the saved geometry, and
 ``rebalanceAfterCollapse`` re-fits the sizes after a collapse so the freed
 space flows to the expanded sections instead of piling up under a header.
+Since Task 10 the production splitter also carries a trailing stretch child
+(``make_stretch_child``): the sink that absorbs whatever no section may take
+— when EVERY section is collapsed the freed space ends up below the last
+section's header instead of as dead bands between them.
 
 Spec: docs/superpowers/specs/2026-12-21-filters-panel-sections-design.md
 """
@@ -37,12 +49,66 @@ CHEVRON_EXPANDED = "\u2304"  # ⌄
 CHEVRON_COLLAPSED = "\u203a"  # ›
 BADGE_OBJECT_NAME = "badge"
 
+# Task 10 (user design ruling 2026-12-22): the card surface wrapping every
+# section's content, and the splitter's trailing leftover-space sink.
+CARD_OBJECT_NAME = "section_card"
+CARD_BORDER_RADIUS_PX = 8
+CARD_PADDING_PX = 8
+STRETCH_OBJECT_NAME = "splitter_stretch"
+
 # palette(...) roles only: re-resolves on a live theme switch (deps/theme.py
 # re-sets every widget stylesheet when the palette changes).
 BADGE_QSS = (
     "QLabel { color: palette(text); background: palette(midlight);"
     " border-radius: 8px; padding: 1px 7px; }"
 )
+
+# The card rule targets the wrapper by objectName (an ID selector never
+# cascades into the content's children). The inner padding is NOT part of
+# the QSS: QSS box padding does not propagate into plain-QWidget layouts,
+# so the card layout carries it as real contents margins (``CARD_PADDING_PX``).
+CARD_QSS = (
+    f"QWidget#{CARD_OBJECT_NAME} {{ background: palette(base);"
+    f" border: 1px solid palette(mid);"
+    f" border-radius: {CARD_BORDER_RADIUS_PX}px; }}"
+)
+
+
+def make_stretch_child(parent: QtWidgets.QWidget | None = None) -> QtWidgets.QWidget:
+    """Build the Selection splitter's trailing leftover-space sink.
+
+    Task 10 (user ruling 2026-12-22): a plain, minimum-0 widget with an
+    Expanding vertical policy, added as the LAST ``Selection_splitter``
+    child. The rebalance and default-size math treat it as weight 0 (it
+    never competes with the sections) and route whatever no section may
+    take — an all-collapsed sidebar's freed space, resize leftovers — into
+    it, so the dead bands end up below the last section instead of between
+    the headers.
+    """
+    stretch = QtWidgets.QWidget(parent)
+    stretch.setObjectName(STRETCH_OBJECT_NAME)
+    # old-style enum members (house style — PyQt5 scope enums, astroid-clean)
+    policy = QtWidgets.QSizePolicy(
+        QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Expanding
+    )
+    stretch.setSizePolicy(policy)
+    stretch.setMinimumSize(0, 0)
+    return stretch
+
+
+def stretch_child_index(splitter: QtWidgets.QSplitter) -> int:
+    """The splitter's stretch sink position, or ``-1`` when absent.
+
+    The sink is identified by ``STRETCH_OBJECT_NAME`` and is always the
+    last child in the production shape; the index helpers stay honest for
+    the unit-test splitters that carry sections only.
+    """
+    last = splitter.count() - 1
+    if last >= 0:
+        widget = splitter.widget(last)
+        if widget is not None and widget.objectName() == STRETCH_OBJECT_NAME:
+            return last
+    return -1
 
 
 class _SectionHeader(QtWidgets.QWidget):
@@ -192,10 +258,13 @@ class _SectionHeader(QtWidgets.QWidget):
 class CollapsibleSection(QtWidgets.QWidget):
     """One collapsible group of the Filters sidebar (issue #69).
 
-    ``setContent`` installs (or replaces) the single content widget;
-    ``setCollapsed``/``isCollapsed`` hide and show it without animation, and
-    every state change is announced through ``collapsedChanged`` so geometry
-    persistence and the splitter rebalance can react.
+    ``setContent`` installs (or replaces) the single content widget —
+    wrapped in the section's card surface since Task 10 (palette-role QSS
+    around a padded wrapper; ``content()`` keeps returning the widget the
+    caller installed). ``setCollapsed``/``isCollapsed`` hide and show the
+    card without animation, and every state change is announced through
+    ``collapsedChanged`` so geometry persistence and the splitter rebalance
+    can react.
     """
 
     collapsedChanged = QtCore.pyqtSignal(bool)
@@ -217,6 +286,22 @@ class CollapsibleSection(QtWidgets.QWidget):
         self._header = _SectionHeader(title, self._toggle, self)
         self._header.setObjectName(f"{object_name}_header")
         layout.addWidget(self._header)
+
+        # Task 10 (user ruling 2026-12-22): the card surface. The wrapper
+        # carries the palette-role QSS; the padding is a real layout margin
+        # (QSS box padding does not reach plain-QWidget layouts). Empty and
+        # collapsed sections show no card at all.
+        self._card = QtWidgets.QWidget(self)
+        self._card.setObjectName(CARD_OBJECT_NAME)
+        self._card.setStyleSheet(CARD_QSS)
+        self._card.setAttribute(QtCore.Qt.WA_StyledBackground, True)
+        card_layout = QtWidgets.QVBoxLayout(self._card)
+        card_layout.setContentsMargins(
+            CARD_PADDING_PX, CARD_PADDING_PX, CARD_PADDING_PX, CARD_PADDING_PX
+        )
+        card_layout.setSpacing(0)
+        layout.addWidget(self._card)
+        self._card.hide()
 
     def headerWidget(self) -> QtWidgets.QWidget:
         """The clickable header row (the click/keyboard toggle target)."""
@@ -242,17 +327,19 @@ class CollapsibleSection(QtWidgets.QWidget):
         self._updateBadge()
 
     def setContent(self, content: QtWidgets.QWidget) -> None:
-        """Install ``content``; a second call replaces the current widget.
+        """Install ``content`` on the card; a second call replaces it.
 
         The previous content is detached (parent ``None``) and the caller
-        keeps ownership of it.
+        keeps ownership of it. ``content()`` keeps returning the widget the
+        caller installed — the card is this section's own wrapper around it.
         """
         if self._content is not None:
-            self.layout().removeWidget(self._content)
+            self._card.layout().removeWidget(self._content)
             self._content.hide()
             self._content.setParent(None)
         self._content = content
-        self.layout().addWidget(content)
+        self._card.layout().addWidget(content)
+        self._card.setVisible(not self._collapsed)
         content.setVisible(not self._collapsed)
 
     def content(self) -> QtWidgets.QWidget | None:
@@ -265,7 +352,7 @@ class CollapsibleSection(QtWidgets.QWidget):
             return
         self._collapsed = collapsed
         if self._content is not None:
-            self._content.setVisible(not collapsed)
+            self._card.setVisible(not collapsed)
         self._header.setExpanded(not collapsed)
         self.collapsedChanged.emit(collapsed)
 
@@ -305,11 +392,16 @@ class SelectionSplitterHandle(QtWidgets.QSplitterHandle):
 class SelectionSplitter(QtWidgets.QSplitter):
     """``QSplitter`` hosting the Filters sidebar's ``CollapsibleSection``s.
 
-    Two behaviours beyond the stock splitter (issue #69): double-clicking any
-    handle emits ``sizesReset`` (the owner re-applies the saved geometry), and
-    ``rebalanceAfterCollapse`` re-fits the sizes after a section toggled, so
-    the space a collapsed section frees up flows to the expanded ones instead
-    of sitting as blank pixels under a header.
+    Three behaviours beyond the stock splitter (issue #69): double-clicking
+    any handle emits ``sizesReset`` (the owner re-applies the saved
+    geometry); ``rebalanceAfterCollapse`` re-fits the sizes after a section
+    toggled, so the space a collapsed section frees up flows to the expanded
+    ones instead of sitting as blank pixels under a header; and since Task
+    10 (user ruling 2026-12-22) a trailing stretch child
+    (``make_stretch_child``) acts as the leftover sink — when no section may
+    take the freed space (every section collapsed) it lands BELOW the last
+    section instead of between the headers, and when a re-fit section needs
+    extra height the sink pays before any sibling is asked.
     """
 
     sizesReset = QtCore.pyqtSignal()
@@ -327,42 +419,70 @@ class SelectionSplitter(QtWidgets.QSplitter):
         plus content hint when expanded — and the freed (or needed) space is
         shared out across the other children proportionally to their current
         sizes. Collapsed ``CollapsibleSection`` siblings never absorb freed
-        space; it flows to the expanded sections. When no sibling can take it
-        (every child collapsed) the distribution falls back to those current
-        sizes so the splitter still sums to the available space. Siblings
-        never shrink below their own minimum size hint.
+        space; it flows to the expanded sections. The trailing stretch child
+        (``stretch_child_index``) is weight 0 in that distribution — it only
+        receives what no section may take (the all-collapsed leftover) and
+        pays first when the re-fit section needs extra height, so sections
+        keep priority. In a splitter without a sink child and with no
+        eligible peer at all (the unit-test shape) the distribution falls
+        back to the current sizes so the splitter still sums to the
+        available space. Siblings never shrink below their own minimum size
+        hint.
         """
         index = self.indexOf(section)
         if index < 0:
             return
         sizes = self.sizes()
-        others = [i for i in range(self.count()) if i != index]
-        if not others:
+        count = self.count()
+        if count < 2:
             return
         target = max(section.sizeHint().height(), section.minimumSizeHint().height())
         if target <= 0:
             return
+        stretch = stretch_child_index(self)
         freed = sizes[index] - target
 
         weights = {}
-        for i in others:
+        for i in range(count):
+            if i == index:
+                continue
             peer = self.widget(i)
-            if isinstance(peer, CollapsibleSection) and peer.isCollapsed():
+            if i == stretch:
+                weights[i] = 0  # the sink is fed the leftover directly
+            elif isinstance(peer, CollapsibleSection) and peer.isCollapsed():
                 weights[i] = 0  # no blank pixels under a collapsed header
             else:
                 weights[i] = sizes[i]
-        if not any(weights.values()):
-            weights = {i: max(sizes[i], 1) for i in others}
         weight_sum = sum(weights.values())
+        if weight_sum == 0 and stretch < 0:
+            # no sink child and no eligible peer: fall back to the current
+            # sizes so the splitter still sums up (Task 3 unit-test shape)
+            weights = {
+                i: max(sizes[i], 1) for i in range(count) if i != index
+            }
+            weight_sum = sum(weights.values())
 
         new_sizes = list(sizes)
         new_sizes[index] = target
-        allocated = 0
-        running = 0
-        for i in others:
-            running += weights[i]
-            share = freed * running // weight_sum - allocated
-            allocated += share
-            peer_floor = max(self.widget(i).minimumSizeHint().height(), 1)
-            new_sizes[i] = max(sizes[i] + share, peer_floor)
+        if freed < 0 <= stretch:
+            # sections keep priority: the sink pays the needed height first
+            # (only when a sink child exists; without one the peers pay)
+            taken = min(-freed, new_sizes[stretch])
+            new_sizes[stretch] -= taken
+            freed += taken
+        if freed != 0 and weight_sum > 0:
+            allocated = 0
+            running = 0
+            for i in weights:
+                if weights[i] <= 0:
+                    continue
+                running += weights[i]
+                share = freed * running // weight_sum - allocated
+                allocated += share
+                peer_floor = max(self.widget(i).minimumSizeHint().height(), 1)
+                new_sizes[i] = max(sizes[i] + share, peer_floor)
+            freed -= sum(new_sizes[i] - sizes[i] for i in range(count) if i != index)
+        if freed != 0 and stretch >= 0:
+            # whatever no section may take ends up below the last section
+            new_sizes[stretch] = max(new_sizes[stretch] + freed, 0)
         self.setSizes(new_sizes)

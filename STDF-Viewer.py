@@ -55,8 +55,9 @@ from deps.ChartWidgets import (
     WaferMap,
 )
 from deps.CollapsibleSection import (
+    CARD_PADDING_PX,
     HEADER_HEIGHT_PX,
-)  # fork(falbany): issue #69 — 28 px section header height
+)  # fork(falbany): issue #69 — 28 px section header height, Task 10 card padding
 from deps.correlation import align_on_dut, correlation_stats
 from deps.customizedQtClass import (
     AnchoredComboBox,
@@ -1241,7 +1242,11 @@ class MyWindow(QtWidgets.QMainWindow):
         sa.setFixedHeight(visibleHeight)
         self.ui.verticalLayout_19.invalidate()
         fs.updateGeometry()
-        chromeHeight = fs.sizeHint().height() - visibleHeight
+        # fork(falbany): issue #69 Task 10 — the content sits inside the
+        # section's card wrapper, which adds a fixed 2 x CARD_PADDING_PX
+        # around it; the rest of the chrome is whatever the content layout
+        # adds around the scroll area (its margins are 0, the frame NoFrame)
+        chromeHeight = fs.sizeHint().height() - visibleHeight + 2 * CARD_PADDING_PX
         # allow the splitter to resize the Files section from one row up to
         # the full checkbox grid; the scroll area fills the extra height
         sa.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
