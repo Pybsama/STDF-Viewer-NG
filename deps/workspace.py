@@ -2,7 +2,9 @@
 
 fork(falbany): NG#1 — the selection sidebar and Test Statistics table are
 wrapped in ``QDockWidget``s while the seven data-view tabs stay in the
-central ``tabControl``. No generated UI file is edited.
+central ``tabControl``. (Since the issue-#69 Filters refresh, the generated
+main-window UI file's section subtree is hand-maintained; this module is not
+affected.)
 
 Spec: docs/superpowers/specs/2026-12-17-dockable-workspace-design.md
 """

@@ -1,9 +1,12 @@
-"""Offscreen Qt tests for the main window File Selection with many files.
+"""Offscreen Qt tests for the main window Files section with many files.
 
 Loading a huge amount of files used to grow the File Selection group box to
 its full checkbox grid height (one extra row per four files), overflowing the
 Filters splitter and leaving only a thin, clipped strip visible. The group box
-now caps its visible rows and scrolls the remaining checkboxes.
+now caps its visible rows and scrolls the remaining checkboxes. Since the
+issue-#69 section refresh the budget lives on the section's content widget:
+the Files ``CollapsibleSection`` caps its visible rows and scrolls the rest,
+and the assertions below target that content / its scroll area.
 """
 
 import os
@@ -37,7 +40,9 @@ def _holder(main_window_module, num_files, qapp, height=847):
     win = QtWidgets.QMainWindow()
     ui = Ui_MainWindow()
     ui.setupUi(win)
-    ui.file_selection.hide()
+    # expand the Files section: its default state is collapsed (issue #69),
+    # and the budget mechanics are only observable through the content
+    ui.section_files.setCollapsed(False)
     holder = SimpleNamespace(
         ui=ui,
         _win=win,
@@ -74,9 +79,9 @@ class TestFileSelectionManyFiles:
         at_cap = _holder(main_window_module, 13, qapp)
         huge = _holder(main_window_module, 401, qapp)
         try:
-            few_h = few.ui.file_selection.height()
-            at_cap_h = at_cap.ui.file_selection.height()
-            huge_h = huge.ui.file_selection.height()
+            few_h = few.ui.section_files.content().height()
+            at_cap_h = at_cap.ui.section_files.content().height()
+            huge_h = huge.ui.section_files.content().height()
             # a couple of files still hug their single row
             assert few_h < at_cap_h
             # beyond the visible-row budget the initial height stops growing
@@ -86,12 +91,12 @@ class TestFileSelectionManyFiles:
         finally:
             _close((few, at_cap, huge))
 
-    def test_splitter_can_resize_group_box_between_one_row_and_all_rows(
+    def test_splitter_can_resize_the_section_between_one_row_and_all_rows(
         self, qapp, main_window_module
     ):
         holder = _holder(main_window_module, 401, qapp)
         try:
-            fs = holder.ui.file_selection
+            fs = holder.ui.section_files.content()
             sp = holder.ui.Selection_splitter
             scroll = fs.findChild(QtWidgets.QScrollArea)
             assert scroll is not None
@@ -99,7 +104,7 @@ class TestFileSelectionManyFiles:
             # a resize range exists: the old fixed min == max locked the splitter
             assert fs.minimumHeight() < initial < fs.maximumHeight()
             stacked_before = sp.sizes()[0]
-            # drag the handle down 60 px -> File Selection shrinks
+            # drag the handle down 60 px -> the Files section shrinks
             sp.moveSplitter(stacked_before + 60, 1)
             qapp.processEvents()
             shrunk = fs.height()
@@ -119,7 +124,7 @@ class TestFileSelectionManyFiles:
     ):
         holder = _holder(main_window_module, 401, qapp)
         try:
-            fs = holder.ui.file_selection
+            fs = holder.ui.section_files
             assert fs.isVisible()
             assert len(holder.file_cb_dict) == 401
             scroll = fs.findChild(QtWidgets.QScrollArea)
@@ -131,14 +136,14 @@ class TestFileSelectionManyFiles:
             assert len(content.findChildren(QtWidgets.QCheckBox)) == 401
             # the rows beyond the visible budget are scrolled, not clipped
             assert scroll.verticalScrollBar().maximum() > 0
-            assert fs.height() < content.height()
+            assert scroll.height() < content.height()
         finally:
             _close((holder,))
 
-    def test_group_box_is_hidden_with_a_single_file(self, qapp, main_window_module):
+    def test_section_is_hidden_with_a_single_file(self, qapp, main_window_module):
         holder = _holder(main_window_module, 1, qapp)
         try:
-            assert not holder.ui.file_selection.isVisible()
+            assert not holder.ui.section_files.isVisible()
             assert holder.file_cb_dict == {}
         finally:
             _close((holder,))
@@ -146,12 +151,12 @@ class TestFileSelectionManyFiles:
     def test_reload_with_fewer_files_shrinks_back(self, qapp, main_window_module):
         holder = _holder(main_window_module, 401, qapp)
         try:
-            capped_h = holder.ui.file_selection.maximumHeight()
-            initial_h = holder.ui.file_selection.height()
+            capped_h = holder.ui.section_files.content().maximumHeight()
+            initial_h = holder.ui.section_files.content().height()
             holder.data_interface = _data_interface(2)
             holder.refreshFileCheckbox()
             qapp.processEvents()
-            assert holder.ui.file_selection.maximumHeight() < capped_h
-            assert holder.ui.file_selection.height() < initial_h
+            assert holder.ui.section_files.content().maximumHeight() < capped_h
+            assert holder.ui.section_files.content().height() < initial_h
         finally:
             _close((holder,))

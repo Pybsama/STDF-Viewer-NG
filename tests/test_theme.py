@@ -593,7 +593,9 @@ class TestRuntimeThemeSwitch:
     def test_main_window_source_styles_tabs_and_window(self):
         source = (ROOT / "STDF-Viewer.py").read_text(encoding="utf-8")
         assert "style_main_window(self)" in source
-        assert source.count("setTabShape(QtWidgets.QTabWidget.Rounded)") >= 2
+        # issue #69 removed the inner site_head_selection tab widget, so only
+        # the main tabControl is rounded at runtime now
+        assert source.count("setTabShape(QtWidgets.QTabWidget.Rounded)") >= 1
 
 
 # ---------------------------------------------------------------------------
