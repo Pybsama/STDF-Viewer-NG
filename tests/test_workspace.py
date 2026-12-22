@@ -647,3 +647,9 @@ class TestChangelog:
         unreleased = changelog.split("## [0.0.1]")[0]
         assert "dockable" in unreleased.lower()
         assert "Test Statistics" in unreleased
+
+    def test_unreleased_records_the_filters_refresh(self):
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        unreleased = changelog.split("## [4.2.0]")[0]
+        assert "Filters" in unreleased
+        assert "#69" in unreleased

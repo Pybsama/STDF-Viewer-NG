@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Histogram boxplots** (#59) show each site's median, quartiles and whiskers
   beside its bars in both chart orientations and exported images. The Histo Plot
   settings let you hide the boxplots or just the outlier points.
+- **Filters panel refresh** (issue #69): one collapsible section idiom for
+  Tests/Wafers, Files, Temperatures, Sites & Heads and DUT, with live
+  selected-count badges ("n of m" while a selection is active; DUT shows its
+  active filter options, "N excl" while manual exclusions exist); inline
+  search with `Ctrl+F` focus and a live "n of m" count; a 3 px accent-bar
+  selection; and persisted splitter sizes and section collapse states with a
+  double-click reset.
 
 ### Fixed
 
