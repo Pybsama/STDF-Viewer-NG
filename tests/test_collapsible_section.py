@@ -6,7 +6,9 @@ tests pin the header behaviour later tasks build on: click and keyboard
 toggling hide/show the content and emit ``collapsedChanged``, the count badge
 formats thousands and defers to an explicit badge, the header accessible name
 carries title, badge/count and state, and the section keeps the objectName
-runtime wiring and geometry persistence key on.
+runtime wiring and geometry persistence key on. The ``SelectionSplitter``
+tests pin the double-click ``sizesReset`` request and the post-collapse
+rebalance that hands the freed space to the expanded sections.
 """
 
 import os
@@ -16,7 +18,12 @@ from PyQt5 import QtCore, QtTest, QtWidgets
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from deps.CollapsibleSection import CollapsibleSection
+from deps.CollapsibleSection import (
+    HEADER_HEIGHT_PX,
+    CollapsibleSection,
+    SelectionSplitter,
+    SelectionSplitterHandle,
+)
 
 
 @pytest.fixture(scope="module")
@@ -120,3 +127,77 @@ class TestCollapsibleSection:
             assert section.objectName() == "section_tests"
         finally:
             _close(section)
+
+
+def _make_section_splitter(qapp):
+    """Vertical splitter with three sections, fixed at 400x512 so the
+    handles (2 x 6 px) leave exactly 500 px and ``setSizes([300, 100, 100])``
+    sticks verbatim."""
+    splitter = SelectionSplitter(QtCore.Qt.Vertical)
+    splitter.setHandleWidth(6)
+    sections = []
+    for title in ("Files", "Tests", "Sites"):
+        section, _content = _make_section(title, f"section_{title.lower()}")
+        sections.append(section)
+        splitter.addWidget(section)
+    splitter.setFixedSize(QtCore.QSize(400, 300 + 100 + 100 + 2 * 6))
+    splitter.show()
+    qapp.processEvents()
+    splitter.setSizes([300, 100, 100])
+    qapp.processEvents()
+    return splitter, sections
+
+
+class TestSelectionSplitter:
+    def test_double_click_handle_emits_sizes_reset(self, qapp):
+        splitter = SelectionSplitter(QtCore.Qt.Horizontal)
+        for i in range(3):
+            splitter.addWidget(QtWidgets.QLabel(f"pane {i}"))
+        emitted = []
+        splitter.sizesReset.connect(lambda: emitted.append(True))
+        try:
+            splitter.show()
+            qapp.processEvents()
+            handle = splitter.handle(1)
+            # createHandle must produce the custom handle type
+            assert isinstance(handle, SelectionSplitterHandle)
+            QtTest.QTest.mouseDClick(handle, QtCore.Qt.LeftButton)
+            qapp.processEvents()
+            assert emitted == [True]
+        finally:
+            _close(splitter)
+
+    def test_rebalance_gives_freed_space_to_expanded_sections(self, qapp):
+        splitter, sections = _make_section_splitter(qapp)
+        middle = sections[1]
+        sections[2].setCollapsed(True)
+        middle.setCollapsed(True)  # collapse nothing else: only the first
+        qapp.processEvents()  # section is still expanded from here on
+        sizes_before = splitter.sizes()
+        try:
+            assert sizes_before == [300, 100, 100]
+            splitter.rebalanceAfterCollapse(middle)
+            qapp.processEvents()
+            sizes_after = splitter.sizes()
+            # the collapsed middle sits at its 28 px header (+- 4)
+            assert abs(sizes_after[1] - HEADER_HEIGHT_PX) <= 4
+            # the freed space flows to the still-expanded first section (+- 6)
+            freed = sizes_before[1] - sizes_after[1]
+            assert abs((sizes_after[0] - sizes_before[0]) - freed) <= 6
+        finally:
+            _close(splitter)
+
+    def test_all_collapsed_keeps_header_heights(self, qapp):
+        splitter, sections = _make_section_splitter(qapp)
+        try:
+            for section in sections:
+                section.setCollapsed(True)
+            for section in sections:
+                splitter.rebalanceAfterCollapse(section)
+            qapp.processEvents()
+            # no child may shrink under its header and the handles stay live
+            for size, section in zip(splitter.sizes(), sections, strict=True):
+                assert size >= HEADER_HEIGHT_PX, f"{section.objectName()} shrank to {size} px"
+            assert splitter.handleWidth() > 0
+        finally:
+            _close(splitter)

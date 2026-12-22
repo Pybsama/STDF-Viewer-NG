@@ -12,6 +12,11 @@ collapse animation. Every color comes from the application palette so both
 themes work with no hardcoded values — the badge pill stylesheet uses
 ``palette(...)`` roles only (see ``deps/theme.py``).
 
+``SelectionSplitter`` hosts the sections: double-clicking any handle
+announces ``sizesReset`` so the owner can re-apply the saved geometry, and
+``rebalanceAfterCollapse`` re-fits the sizes after a collapse so the freed
+space flows to the expanded sections instead of piling up under a header.
+
 Spec: docs/superpowers/specs/2026-12-21-filters-panel-sections-design.md
 """
 
@@ -281,3 +286,83 @@ class CollapsibleSection(QtWidgets.QWidget):
         else:
             text = None
         self._header.setBadgeText(text)
+
+
+class SelectionSplitterHandle(QtWidgets.QSplitterHandle):
+    """Splitter handle whose double-click asks for a size reset (issue #69).
+
+    The splitter itself never knows the "default" geometry: the double-click
+    only announces ``SelectionSplitter.sizesReset`` so the owner that saved
+    the default sizes can re-apply them.
+    """
+
+    def mouseDoubleClickEvent(self, event: QtGui.QMouseEvent) -> None:
+        """Announce ``sizesReset`` on the owning splitter; consume the click."""
+        self.splitter().sizesReset.emit()
+        event.accept()
+
+
+class SelectionSplitter(QtWidgets.QSplitter):
+    """``QSplitter`` hosting the Filters sidebar's ``CollapsibleSection``s.
+
+    Two behaviours beyond the stock splitter (issue #69): double-clicking any
+    handle emits ``sizesReset`` (the owner re-applies the saved geometry), and
+    ``rebalanceAfterCollapse`` re-fits the sizes after a section toggled, so
+    the space a collapsed section frees up flows to the expanded ones instead
+    of sitting as blank pixels under a header.
+    """
+
+    sizesReset = QtCore.pyqtSignal()
+
+    def createHandle(self) -> SelectionSplitterHandle:
+        """Return a ``SelectionSplitterHandle`` for each child boundary."""
+        return SelectionSplitterHandle(self.orientation(), self)
+
+    def rebalanceAfterCollapse(self, section: QtWidgets.QWidget) -> None:
+        """Re-fit the sizes after ``section``'s collapsed state changed.
+
+        The caller has already toggled the section (this method never touches
+        collapse state); the section is pinned at its current
+        ``sizeHint().height()`` — the bare 28 px header when collapsed, header
+        plus content hint when expanded — and the freed (or needed) space is
+        shared out across the other children proportionally to their current
+        sizes. Collapsed ``CollapsibleSection`` siblings never absorb freed
+        space; it flows to the expanded sections. When no sibling can take it
+        (every child collapsed) the distribution falls back to those current
+        sizes so the splitter still sums to the available space. Siblings
+        never shrink below their own minimum size hint.
+        """
+        index = self.indexOf(section)
+        if index < 0:
+            return
+        sizes = self.sizes()
+        others = [i for i in range(self.count()) if i != index]
+        if not others:
+            return
+        target = max(section.sizeHint().height(), section.minimumSizeHint().height())
+        if target <= 0:
+            return
+        freed = sizes[index] - target
+
+        weights = {}
+        for i in others:
+            peer = self.widget(i)
+            if isinstance(peer, CollapsibleSection) and peer.isCollapsed():
+                weights[i] = 0  # no blank pixels under a collapsed header
+            else:
+                weights[i] = sizes[i]
+        if not any(weights.values()):
+            weights = {i: max(sizes[i], 1) for i in others}
+        weight_sum = sum(weights.values())
+
+        new_sizes = list(sizes)
+        new_sizes[index] = target
+        allocated = 0
+        running = 0
+        for i in others:
+            running += weights[i]
+            share = freed * running // weight_sum - allocated
+            allocated += share
+            peer_floor = max(self.widget(i).minimumSizeHint().height(), 1)
+            new_sizes[i] = max(sizes[i] + share, peer_floor)
+        self.setSizes(new_sizes)
