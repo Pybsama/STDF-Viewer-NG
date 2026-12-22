@@ -574,6 +574,10 @@ class MyWindow(QtWidgets.QMainWindow):
         _app.installTranslator(self.translatorUI)
         self.ui.retranslateUi(self)
         self.workspace.retranslate()  # fork(falbany): NG#1 — retranslate dock titles and View menu
+        # fork(falbany): issue #69 — the Filters panel's own strings (sections,
+        # sub-labels, search placeholder) are code-built, so retranslateUi
+        # never reaches them; re-set them right after the dock titles
+        self._retranslateFiltersPanel()
         # loader
         _app.installTranslator(self.loader.translator)
         # exporter
@@ -1592,6 +1596,33 @@ class MyWindow(QtWidgets.QMainWindow):
         ui.section_temps.setCount(len(self.temp_cb_dict) or None)
         sites_heads = len(self.site_cb_dict) + len(self.head_cb_dict)
         ui.section_sites_heads.setCount(sites_heads or None)
+
+    def _retranslateFiltersPanel(self) -> None:
+        """fork(falbany) issue #69: re-set every Filters-panel string through
+        ``tr()`` on a language change — the five sections, the four grid
+        sub-labels and the search placeholder are code-built, so
+        ``ui.retranslateUi`` never touches them. The Tests/Wafers title is
+        re-derived through the same ``ui.tabControl`` check
+        ``_updateSectionCounts`` uses (never cached — a language switch can
+        land on either tab). Strings translated elsewhere ("Excluded: %d",
+        the tooltips) are left to their own paths; the count badges
+        re-render through ``_updateSectionCounts()``."""
+        ui = self.ui
+        if ui.tabControl.currentIndex() == tab.Wafer:
+            ui.section_tests.setTitle(self.tr("Wafers"))
+        else:
+            ui.section_tests.setTitle(self.tr("Tests"))
+        ui.section_files.setTitle(self.tr("Files"))
+        ui.section_temps.setTitle(self.tr("Temperatures"))
+        ui.section_sites_heads.setTitle(self.tr("Sites & Heads"))
+        ui.section_dut.setTitle(self.tr("DUT"))
+        ui.sites_lbl.setText(self.tr("SITES"))
+        ui.heads_lbl.setText(self.tr("HEADS"))
+        ui.supersede_lbl.setText(self.tr("SUPERSEDE"))
+        ui.result_lbl.setText(self.tr("RESULT"))
+        ui.SearchBox.setPlaceholderText(self.tr("Search tests…"))
+        # badge text formats re-render for the new language (Task 6 counts)
+        self._updateSectionCounts()
 
     def _updateSearchCount(self) -> None:
         """fork(falbany) issue #69: the search row's live "n of m" label —

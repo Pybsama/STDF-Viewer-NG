@@ -197,6 +197,7 @@ def holder(qapp, main_window_module):
         "_updateSectionCounts",
         "_updateSearchCount",
         "_focusTestSearch",
+        "_retranslateFiltersPanel",
         "_syncDutSelectionWidgets",
         "_updateExcludedDutsBadge",
         "_buildExcludedDutsTooltip",
@@ -475,3 +476,34 @@ class TestSearchRow:
         mod.MyWindow._focusTestSearch(holder)
         dock.raise_.assert_called_once()
         dock.activateWindow.assert_called_once()
+
+
+class TestRetranslate:
+    """Task 8 — the language-change path retranslates every Filters-panel
+    string (issue #69). The sections, the four grid sub-labels and the
+    search row are code-built, so ``ui.retranslateUi`` never touches them;
+    the real ``_retranslateFiltersPanel`` runs against the shared holder."""
+
+    def test_retranslate_updates_panel_strings(self, monkeypatch, holder):
+        ui = holder.ui
+        # the fixture's identity tr() becomes a T:-prefixing fake (the
+        # test_workspace.py trick, applied to the holder's plain lambda)
+        monkeypatch.setattr(holder, "tr", lambda s, *a: "T:" + str(s))
+        holder._retranslateFiltersPanel()
+        # every section header re-rendered through tr()
+        assert ui.section_tests.title().startswith("T:")
+        for name, _ in SECTIONS[1:]:
+            assert getattr(ui, name).title().startswith("T:")
+        # the SITES/HEADS/SUPERSEDE/RESULT grid sub-labels
+        for name in ("sites_lbl", "heads_lbl", "supersede_lbl", "result_lbl"):
+            assert getattr(ui, name).text().startswith("T:"), name
+        # the search placeholder (the SearchBox is code-built too)
+        assert ui.SearchBox.placeholderText().startswith("T:")
+        # the Tests/Wafers title is re-derived from the current tab (the
+        # same check _updateSectionCounts uses) — never cached
+        ui.tabControl.setCurrentIndex(tab.Wafer)
+        holder._retranslateFiltersPanel()
+        assert ui.section_tests.title() == "T:Wafers"
+        ui.tabControl.setCurrentIndex(tab.Info)
+        holder._retranslateFiltersPanel()
+        assert ui.section_tests.title() == "T:Tests"
