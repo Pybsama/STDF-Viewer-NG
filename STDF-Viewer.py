@@ -1169,6 +1169,7 @@ class MyWindow(QtWidgets.QMainWindow):
         num_files = self.data_interface.num_files if self.data_interface else 0
         if num_files <= 1:
             self.ui.section_files.hide()
+            self._updateSectionCounts()  # issue #69: the population changed
             return
 
         fileNames = self.data_interface.getFileNames()
@@ -1241,6 +1242,8 @@ class MyWindow(QtWidgets.QMainWindow):
         self._filesPreferredHeight = preferredHeight
         if not self.ui.section_files.isCollapsed():
             self._applyFilesPreferredHeight()
+        # fork(falbany): issue #69 — the Files badge follows the population
+        self._updateSectionCounts()
 
     def _applyFilesPreferredHeight(self):
         """Give the Files section its capped visible-rows preferred height,
@@ -1299,6 +1302,7 @@ class MyWindow(QtWidgets.QMainWindow):
         groups = self.data_interface.getTemperatureGroups() if self.data_interface else []
         if len(groups) < 2:
             self.temperature_selection.hide()
+            self._updateSectionCounts()  # issue #69: the population changed
             return
 
         dut_counts = self.data_interface.getTemperatureGroupCounts()
@@ -1318,8 +1322,9 @@ class MyWindow(QtWidgets.QMainWindow):
             self.temp_cb_dict[temp] = cb
         # fork(falbany): issue #69 — the section's content sizes naturally and
         # a collapsed section shows only its header, so the old group-box
-        # height lock is gone (the count badge wiring is its own task)
+        # height lock is gone (the count badge rides _updateSectionCounts)
         self.temperature_selection.show()
+        self._updateSectionCounts()
 
     def getCheckedTemperatures(self) -> list | None:
         """The checked temperature groups (`None` members = the `T?` group),
@@ -1372,6 +1377,9 @@ class MyWindow(QtWidgets.QMainWindow):
             col = siteNum % self.CHECKBOX_PER_ROW
             self.ui.gridLayout_site_select.addWidget(cb, row, col)
             self.site_cb_dict[siteNum] = cb
+        # fork(falbany): issue #69 — the Sites & Heads badge follows the
+        # population (sites + heads; refreshHeadCheckbox also rides this)
+        self._updateSectionCounts()
 
     def refreshHeadCheckbox(self):
         """
@@ -1408,6 +1416,9 @@ class MyWindow(QtWidgets.QMainWindow):
             col = headnum % self.CHECKBOX_PER_ROW
             self.ui.gridLayout_head_select.addWidget(cb, row, col)
             self.head_cb_dict[headnum] = cb
+        # fork(falbany): issue #69 — the Sites & Heads badge follows the
+        # population (sites + heads; refreshSiteCheckbox also rides this)
+        self._updateSectionCounts()
 
     def getCheckedFiles(self) -> list:
         """
@@ -1456,6 +1467,8 @@ class MyWindow(QtWidgets.QMainWindow):
                             self.selModel_wafer.select(
                                 proxyIndex, QtCore.QItemSelectionModel.SelectionFlag.Select
                             )
+        # fork(falbany): issue #69 — the Wafers badge follows the wafer list
+        self._updateSectionCounts()
 
     def updateModelContent(self, model, newList):
         # clear first
@@ -1499,10 +1512,16 @@ class MyWindow(QtWidgets.QMainWindow):
     def _syncDutSelectionWidgets(self):
         has_wafer = self.data_interface is None or self.data_interface.containsWafer
         self.ui.matchWaferXY_cb.setEnabled(self.isLatestOnly() and has_wafer)
-        self._updateExcludedDutsBadge()
+        count = self._updateExcludedDutsBadge()
+        # fork(falbany): issue #69 — the DUT section header carries the
+        # "N excl" badge only while manual exclusions exist; setBadge(None)
+        # hides the pill again (the section never carries a count badge of
+        # its own)
+        self.ui.section_dut.setBadge(self.tr("%d excl") % count if count > 0 else None)
 
-    def _updateExcludedDutsBadge(self):
-        """Show the `Excluded: N` badge + Reset only when manual exclusions exist."""
+    def _updateExcludedDutsBadge(self) -> int:
+        """Show the `Excluded: N` badge + Reset only when manual exclusions
+        exist; return the exclusion count for the section header badge."""
         di = self.data_interface
         manual = di.getManualDutExclusions() if di is not None else {}
         count = sum(len(duts) for duts in manual.values())
@@ -1512,6 +1531,7 @@ class MyWindow(QtWidgets.QMainWindow):
         if hasExclusion:
             self.ui.excludedDuts_lbl.setText(self.tr("Excluded: %d") % count)
             self.ui.excludedDuts_lbl.setToolTip(self._buildExcludedDutsTooltip())
+        return count
 
     def _buildExcludedDutsTooltip(self, limit: int = 30) -> str:
         """List the manually excluded DUTs (capped) for the badge tooltip."""
@@ -1522,6 +1542,29 @@ class MyWindow(QtWidgets.QMainWindow):
             lines.append(self.tr("… and %d more") % remaining)
         lines.append(self.tr("These DUTs are hidden in every view. Click Reset to restore them."))
         return "\n".join(lines)
+
+    def _updateSectionCounts(self):
+        """fork(falbany) issue #69: single source of truth for the section
+        header count badges (see the design's Panel-structure table).
+
+        Headers always show the TOTAL population (model rows / checkbox
+        counts), never a filtered count — the search row owns "n of m". A
+        zero population renders as `setCount(None)` so no "0" badge shows.
+        The first section's title follows the Wafer tab (the same
+        `ui.tabControl` check `onSelect` uses): its list swaps to the wafer
+        model there, so the header reads "Wafers N" instead of "Tests N"."""
+        ui = self.ui
+        if ui.tabControl.currentIndex() == tab.Wafer:
+            ui.section_tests.setTitle(self.tr("Wafers"))
+            tests = self.sim_list_wafer.rowCount()
+        else:
+            ui.section_tests.setTitle(self.tr("Tests"))
+            tests = self.sim_list.rowCount()
+        ui.section_tests.setCount(tests or None)
+        ui.section_files.setCount(len(self.file_cb_dict) or None)
+        ui.section_temps.setCount(len(self.temp_cb_dict) or None)
+        sites_heads = len(self.site_cb_dict) + len(self.head_cb_dict)
+        ui.section_sites_heads.setCount(sites_heads or None)
 
     def _activeDutExclusion(self, selectFiles: list[int] | None = None) -> dict | None:
         """Combined manual + supersede + result-filter + temperature exclusion
@@ -1939,6 +1982,10 @@ class MyWindow(QtWidgets.QMainWindow):
                 matchWaferXY,
                 dutFilterKey,
             )
+        # fork(falbany): issue #69 — the section badges follow every tab and
+        # selection change (also with no database: the Wafers header swap
+        # depends on the tab, not on the data)
+        self._updateSectionCounts()
 
     def isTestFail(self, selected_string: str) -> str:
         testTuple = parseTestString(selected_string, False)
@@ -3077,6 +3124,9 @@ class MyWindow(QtWidgets.QMainWindow):
             self.updateDutSummaryTable()
             self.updateGDR_DTR_Table()
             self.onSelect()
+            # fork(falbany): issue #69 — after a full load the badges reflect
+            # the new populations (idempotent; onSelect refreshes them too)
+            self._updateSectionCounts()
 
     @Slot(str, bool, bool, bool)
     def updateStatus(self, new_msg, info=False, warning=False, error=False, duration=0):

@@ -611,7 +611,7 @@ class TestTemperatureScopedLatestOnly:
 # Offscreen Qt UI pieces
 # ---------------------------------------------------------------------------
 
-from PyQt5 import QtCore, QtSql, QtWidgets
+from PyQt5 import QtCore, QtGui, QtSql, QtWidgets
 
 from deps.customizedQtClass import ColorSqlQueryModel, DutSortFilter, DutTableColIndex
 from deps.SharedSrc import DUT_SUMMARY_QUERY, getSetting
@@ -910,6 +910,13 @@ class TestTemperatureSelectionSection:
             tr=lambda s: s,
             data_interface=di,
             temp_cb_dict={},
+            # issue #69: refreshTemperatureCheckbox refreshes the section
+            # badges — give the holder what _updateSectionCounts reads
+            sim_list=QtGui.QStandardItemModel(),
+            sim_list_wafer=QtGui.QStandardItemModel(),
+            file_cb_dict={},
+            site_cb_dict={},
+            head_cb_dict={},
             CHECKBOX_PER_ROW=main_window_module.MyWindow.CHECKBOX_PER_ROW,
             temperature_selection=None,
             gridLayout_temp_select=None,
@@ -920,7 +927,12 @@ class TestTemperatureSelectionSection:
         # -> getCheckedTemperatures) resolve through the holder
         import types as _types
 
-        for name in ("refreshTemperatureCheckbox", "getCheckedTemperatures", "_hasTemperatureFilter"):
+        for name in (
+            "refreshTemperatureCheckbox",
+            "getCheckedTemperatures",
+            "_hasTemperatureFilter",
+            "_updateSectionCounts",
+        ):
             setattr(holder, name, _types.MethodType(getattr(main_window_module.MyWindow, name), holder))
         return holder
 

@@ -14,7 +14,7 @@ from types import MethodType, SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from PyQt5 import QtWidgets
+from PyQt5 import QtGui, QtWidgets
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -51,6 +51,13 @@ def _holder(main_window_module, num_files, qapp, height=847, expand=True):
         tr=lambda s: s,
         data_interface=_data_interface(num_files),
         file_cb_dict={},
+        # issue #69: refreshFileCheckbox refreshes the section badges — give
+        # the holder what the real _updateSectionCounts reads
+        sim_list=QtGui.QStandardItemModel(),
+        sim_list_wafer=QtGui.QStandardItemModel(),
+        temp_cb_dict={},
+        site_cb_dict={},
+        head_cb_dict={},
         CHECKBOX_PER_ROW=main_window_module.MyWindow.CHECKBOX_PER_ROW,
         MAX_VISIBLE_FILE_ROWS=main_window_module.MyWindow.MAX_VISIBLE_FILE_ROWS,
         _filesPreferredHeight=0,
@@ -62,6 +69,9 @@ def _holder(main_window_module, num_files, qapp, height=847, expand=True):
     )
     holder._applyFilesPreferredHeight = MethodType(
         main_window_module.MyWindow._applyFilesPreferredHeight, holder
+    )
+    holder._updateSectionCounts = MethodType(
+        main_window_module.MyWindow._updateSectionCounts, holder
     )
     # mirror MyWindow.__init__: expanding a loaded Files section applies its
     # preferred height once (the bound holder method is wrapped in a closure

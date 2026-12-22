@@ -454,6 +454,43 @@ class TestWorkspacePersistence:
         assert ui2.section_dut.isCollapsed() is True
         window2.close()
 
+    def test_restore_states_do_not_rebalance(self, qapp, monkeypatch):
+        """The saved collapse flags restore WITHOUT firing the collapse
+        rebalance: the splitter sizes were restored explicitly one step
+        earlier (dock-state -> sizes -> states order) and are the user's
+        saved geometry — a rebalance triggered by ``collapsedChanged`` would
+        fight them. ``_restore_section_states`` guards each section with a
+        ``QSignalBlocker``; the saved Files-expanded state below differs
+        from the fresh default exactly so a guard-less restore would
+        redistribute the restored sizes and fail this test."""
+        settings = SettingParams()
+        window, ui, workspace = self._install(qapp, monkeypatch, settings)
+        # saved state: Files expanded in a non-default size layout
+        ui.section_files.setCollapsed(False)
+        qapp.processEvents()
+        ui.Selection_splitter.setSizes([300, 100, 0, 100, 100])
+        qapp.processEvents()
+        saved_sizes = ui.Selection_splitter.sizes()
+        settings.workspace.layout_state = encode_layout_state(window)
+        settings.workspace.selection_splitter_sizes = encode_splitter_sizes(
+            ui.Selection_splitter
+        )
+        settings.workspace.section_states = encode_section_states(
+            {name: getattr(ui, name).isCollapsed() for name in SECTION_NAMES}
+        )
+        window.close()
+
+        window2, ui2, workspace2 = self._install(qapp, monkeypatch, settings)
+        qapp.processEvents()
+        restored = ui2.Selection_splitter.sizes()
+        assert len(restored) == 5
+        for got, want in zip(restored, saved_sizes, strict=True):
+            assert abs(got - want) <= 6, f"restored {restored} vs saved {saved_sizes}"
+        # the saved states did apply (only the sizes were kept stable)
+        assert ui2.section_tests.isCollapsed() is False
+        assert ui2.section_files.isCollapsed() is False
+        window2.close()
+
     def test_reset_layout_restores_default_section_states(self, qapp, monkeypatch):
         settings = SettingParams()
         window, ui, workspace = self._install(qapp, monkeypatch, settings)
@@ -508,6 +545,64 @@ class TestWorkspacePersistence:
         # and the reset distribution is persisted
         assert settings.workspace.selection_splitter_sizes == encode_splitter_sizes(splitter)
         window.close()
+
+
+class TestCollapseRebalance:
+    """fork(falbany) issue #69 — chevron toggles must re-fit the splitter.
+
+    User-reported after live testing: a collapsed section kept its old
+    splitter slot, leaving a large blank dead band under the header.
+    ``Workspace.__init__`` wires every section's ``collapsedChanged`` to
+    ``Selection_splitter.rebalanceAfterCollapse``; these tests pin that
+    wiring end to end (plus the fresh-install distribution, which must pin
+    the collapsed sections at the bare header the same way)."""
+
+    def test_collapse_shrinks_section_and_frees_space(self, workspace_window, qapp):
+        window, ui, workspace = workspace_window
+        splitter = ui.Selection_splitter
+        # the three-section scenario: Tests, Files and Sites & Heads
+        # expanded and visible (Temperatures is hidden until a split loads;
+        # DUT is hidden here to keep exactly three visible children)
+        ui.section_files.setCollapsed(False)
+        ui.section_sites_heads.setCollapsed(False)
+        ui.section_dut.hide()
+        qapp.processEvents()
+        splitter.setSizes([300, 100, 0, 100, 0])
+        qapp.processEvents()
+        tests_idx = splitter.indexOf(ui.section_tests)
+        files_idx = splitter.indexOf(ui.section_files)
+        sites_idx = splitter.indexOf(ui.section_sites_heads)
+        dut_idx = splitter.indexOf(ui.section_dut)
+        before = splitter.sizes()
+        assert before[files_idx] > 0 and before[sites_idx] > 0
+        # collapse the first section through the production wiring — no
+        # manual rebalanceAfterCollapse call here
+        ui.section_tests.setCollapsed(True)
+        qapp.processEvents()
+        after = splitter.sizes()
+        # the collapsed section lands on the bare header (+- 6) ...
+        assert abs(after[tests_idx] - HEADER_HEIGHT_PX) <= 6, (before, after)
+        # ... the expanded siblings absorb the freed space ...
+        assert after[files_idx] > before[files_idx], (before, after)
+        assert after[sites_idx] > before[sites_idx], (before, after)
+        # ... the total sidebar height is conserved (rounding slack only)
+        assert abs(sum(after) - sum(before)) <= 3, (before, after)
+        # and the hidden child never grows
+        assert after[dut_idx] == 0
+
+    def test_fresh_install_pins_collapsed_sections_at_header_height(self, workspace_window):
+        """The fresh-install sidebar matches the Reset Layout distribution:
+        collapsed sections sit at the bare 28 px header (no dead band at
+        first paint), the hidden Temperatures stays at zero and the expanded
+        Tests section owns the rest."""
+        _, ui, _ = workspace_window
+        splitter = ui.Selection_splitter
+        sizes = splitter.sizes()
+        for name in ("section_files", "section_sites_heads", "section_dut"):
+            idx = splitter.indexOf(getattr(ui, name))
+            assert abs(sizes[idx] - HEADER_HEIGHT_PX) <= 6, (name, sizes)
+        assert sizes[splitter.indexOf(ui.section_temps)] == 0
+        assert sizes[splitter.indexOf(ui.section_tests)] > 3 * HEADER_HEIGHT_PX
 
 
 ROOT = Path(__file__).resolve().parent.parent

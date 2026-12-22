@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import json
 
 from PyQt5 import QtCore, QtGui, QtWidgets
@@ -184,6 +185,19 @@ class Workspace:
         # double-clicking a splitter handle asks for the default sizes back
         ui.Selection_splitter.sizesReset.connect(self._resetSplitterSizes)
 
+        # fork(falbany): issue #69 — a chevron toggle must re-fit the sizes
+        # (user-reported: a collapsed section kept its old splitter slot and
+        # left a blank dead band under the header). The toggled section is
+        # pinned at its current sizeHint (the bare 28 px header when
+        # collapsed) and the freed space flows to the expanded sections.
+        # The restore path blocks the sections' signals while it re-applies
+        # the saved flags (_restore_section_states) — there the restored
+        # sizes must win, not a mid-restore rebalance.
+        for section in self._sections():
+            section.collapsedChanged.connect(
+                lambda _collapsed, sec=section: ui.Selection_splitter.rebalanceAfterCollapse(sec)
+            )
+
         ui.tabControl.setParent(None)
         window.setCentralWidget(ui.tabControl)
 
@@ -199,6 +213,14 @@ class Workspace:
             self._restore_section_states(config.section_states)
         else:
             self._apply_default_layout()
+            # fork(falbany): issue #69 — the fresh-install sidebar gets the
+            # same distribution as Reset Layout: collapsed sections pinned
+            # at the bare 28 px header, no dead bands at first paint. The
+            # dock's final height only exists after the first layout pass
+            # (a pin made here, before the window shows, would be rescaled
+            # by the pending layout), so the call is deferred to the next
+            # event-loop turn.
+            QtCore.QTimer.singleShot(0, self._applyInitialSplitterSizes)
 
     def _build_view_menu(self) -> None:
         window = self.window
@@ -300,7 +322,15 @@ class Workspace:
         for section in self._sections():
             name = section.objectName()
             if name in states:
-                section.setCollapsed(states[name])
+                # fork(falbany): issue #69 — applying the saved flags must
+                # NOT rebalance: the splitter sizes were restored explicitly
+                # one step above (dock-state -> sizes -> states order) and
+                # are the user's saved geometry; a rebalance fired by
+                # collapsedChanged would redistribute them mid-restore.
+                # Blocking each section's signals keeps the collapse wiring
+                # (connected in __init__) out of the restore path.
+                with QtCore.QSignalBlocker(section):
+                    section.setCollapsed(states[name])
 
     def _apply_default_splitter_sizes(self) -> None:
         """Distribute the sidebar height the way a fresh sidebar looks.
@@ -341,6 +371,16 @@ class Workspace:
             allocated += share
             sizes[i] = share
         splitter.setSizes(sizes)
+
+    def _applyInitialSplitterSizes(self) -> None:
+        """Deferred fresh-install distribution (see ``__init__``).
+
+        Never raises: the window may already have been closed and destroyed
+        by the time the event loop delivers the deferred call."""
+        # the underlying window may already have been destroyed by the time
+        # the event loop delivers the deferred call
+        with contextlib.suppress(RuntimeError):
+            self._apply_default_splitter_sizes()
 
     def _resetSplitterSizes(self) -> None:
         """Re-apply the default size distribution and persist it (issue #69).
