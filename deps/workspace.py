@@ -4,9 +4,9 @@ fork(falbany): NG#1 — the selection sidebar and Test Statistics table are
 wrapped in ``QDockWidget``s while the seven data-view tabs stay in the
 central ``tabControl``. Since the issue-#69 Filters refresh, the generated
 main-window UI file's section subtree is hand-maintained, and this module
-replaces the Filters dock's title bar with a grip strip and persists the
-sidebar's splitter sizes and section collapse states next to the dock
-layout state.
+persists the sidebar's splitter sizes and section collapse states next to
+the dock layout state (the dock keeps its stock title bar — see the
+comment in ``Workspace.__init__``).
 
 Spec: docs/superpowers/specs/2026-12-17-dockable-workspace-design.md
 docs/superpowers/specs/2026-12-21-filters-panel-sections-design.md
@@ -389,7 +389,8 @@ class Workspace:
             if encoded:
                 getSetting().workspace.layout_state = encoded
             # fork(falbany): issue #69 — persist the sidebar geometry next
-            # to the dock state
+            # to the dock state; unlike layout_state this is written even
+            # when the dock state itself encodes empty
             config = getSetting().workspace
             splitter = self.window.ui.Selection_splitter
             config.selection_splitter_sizes = encode_splitter_sizes(splitter)

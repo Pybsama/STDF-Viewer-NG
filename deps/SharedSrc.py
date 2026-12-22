@@ -136,6 +136,7 @@ class WorkspaceConfig(BaseModel):
     @field_validator("selection_splitter_sizes", mode="before")
     @classmethod
     def validate_splitter_sizes(cls, v):
+        """A corrupt or hand-edited config must not break startup."""
         # fork(falbany): issue #69 — tolerant like layout_state, plus a JSON
         # shape check: a corrupt or hand-edited value falls back to "" so the
         # defaults apply instead of failing to decode at restore time
@@ -151,6 +152,7 @@ class WorkspaceConfig(BaseModel):
     @field_validator("section_states", mode="before")
     @classmethod
     def validate_section_states(cls, v):
+        """A corrupt or hand-edited config must not break startup."""
         # fork(falbany): issue #69 — see validate_splitter_sizes
         if isinstance(v, str):
             try:
