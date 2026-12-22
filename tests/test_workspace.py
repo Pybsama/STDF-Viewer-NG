@@ -15,21 +15,33 @@ import tomlkit
 from PyQt5 import QtCore, QtGui, QtTest, QtWidgets
 
 import deps.workspace as workspace_mod
+from deps.CollapsibleSection import HEADER_HEIGHT_PX
 from deps.SharedSrc import SettingParams
 from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
 from deps.workspace import (
-    DEFAULT_SIDEBAR_WIDTH,
-    DEFAULT_STATS_HEIGHT,
     FILTERS_SHORTCUT,
     RESET_LAYOUT_SHORTCUT,
     SELECTION_DOCK_OBJECT_NAME,
     STATS_DOCK_OBJECT_NAME,
     STATS_SHORTCUT,
-    Workspace,
     decode_layout_state,
+    decode_section_states,
+    decode_splitter_sizes,
     encode_layout_state,
+    encode_section_states,
+    encode_splitter_sizes,
     install_workspace,
     restore_layout_state,
+)
+
+# the five CollapsibleSections the UI file builds into Selection_splitter,
+# in splitter order
+SECTION_NAMES = (
+    "section_tests",
+    "section_files",
+    "section_temps",
+    "section_sites_heads",
+    "section_dut",
 )
 
 
@@ -95,6 +107,17 @@ class TestDocks:
             assert dock.isVisible()
         assert 0 < workspace.selection_dock.width() <= window.width() // 2
         assert 0 < workspace.stats_dock.height() <= window.height() // 2
+
+    def test_selection_dock_keeps_the_stock_title_bar(self, workspace_window):
+        """User ruling 2026-12-22: the classic dock title bar stays — a
+        custom grip strip was tried and discarded (too hard to drag)."""
+        _, _, workspace = workspace_window
+        assert workspace.selection_dock.titleBarWidget() is None
+        # the visible title feeds the View-menu action, tooltips and readers
+        assert workspace.selection_dock.windowTitle() == "Filters"
+        assert not workspace.selection_dock.isHidden()
+        # the stats dock keeps the default title bar too
+        assert workspace.stats_dock.titleBarWidget() is None
 
 
 class TestViewMenu:
@@ -210,25 +233,45 @@ class TestWorkspaceConfig:
     def test_default_layout_state_is_empty(self):
         assert SettingParams().workspace.layout_state == ""
 
+    def test_new_geometry_fields_default_empty(self):
+        config = SettingParams().workspace
+        assert config.selection_splitter_sizes == ""
+        assert config.section_states == ""
+
     def test_round_trip_through_toml(self, tmp_path):
         settings = SettingParams()
         settings.workspace.layout_state = "abc123"
+        settings.workspace.selection_splitter_sizes = "[340,28,28,28,28]"
+        settings.workspace.section_states = '{"section_tests":false}'
         path = tmp_path / "config.toml"
         with open(path, "w", encoding="utf-8") as f:
             tomlkit.dump(settings.model_dump(by_alias=True), f)
         with open(path, "rb") as f:
             reloaded = SettingParams.model_validate(tomllib.load(f))
         assert reloaded.workspace.layout_state == "abc123"
+        assert reloaded.workspace.selection_splitter_sizes == "[340,28,28,28,28]"
+        assert reloaded.workspace.section_states == '{"section_tests":false}'
         assert "Workspace" in path.read_text(encoding="utf-8")
 
     def test_old_config_without_workspace_uses_default(self):
         reloaded = SettingParams.model_validate({"General": {"Language": "English"}})
         assert reloaded.workspace.layout_state == ""
+        assert reloaded.workspace.selection_splitter_sizes == ""
+        assert reloaded.workspace.section_states == ""
 
     def test_invalid_layout_state_falls_back_to_empty(self):
         for bad in (123, [], {}, None, True):
             parsed = SettingParams.model_validate({"Workspace": {"Layout State": bad}})
             assert parsed.workspace.layout_state == ""
+
+    def test_invalid_geometry_fields_fall_back_to_empty(self):
+        # non-string and corrupt-JSON values must fall back to "" instead of
+        # raising, like the tolerant Layout State validator
+        parsed = SettingParams.model_validate(
+            {"Workspace": {"Selection Splitter Sizes": 123, "Section States": "not-json"}}
+        )
+        assert parsed.workspace.selection_splitter_sizes == ""
+        assert parsed.workspace.section_states == ""
 
     def test_update_config_preserves_layout_state(self):
         orig = SettingParams()
@@ -255,6 +298,55 @@ class TestLayoutStateEncoding:
         assert restore_layout_state(window, state)
         qapp.processEvents()
         assert ui.tabControl.currentIndex() == 3
+
+
+class TestGeometryEncoding:
+    def test_splitter_sizes_round_trip(self, workspace_window, qapp):
+        _, ui, _ = workspace_window
+        splitter = ui.Selection_splitter
+        splitter.setSizes([200, 40, 0, 80, 40])
+        qapp.processEvents()
+        encoded = encode_splitter_sizes(splitter)
+        assert isinstance(encoded, str) and encoded
+        assert " " not in encoded  # compact JSON
+        assert decode_splitter_sizes(encoded) == splitter.sizes()
+
+    def test_section_states_round_trip(self):
+        states = {"section_tests": False, "section_files": True, "section_dut": True}
+        encoded = encode_section_states(states)
+        assert isinstance(encoded, str) and encoded
+        assert " " not in encoded  # compact JSON
+        assert decode_section_states(encoded) == states
+
+    def test_corrupt_sizes_and_states_return_none(self):
+        assert decode_splitter_sizes("") is None
+        assert decode_section_states("") is None
+        for bad in (
+            "not-json",
+            "[1,2",
+            "123",
+            "null",
+            "[]",
+            "{}",
+            "[1, 'a']",
+            "[true, false]",
+            "[1, 1.5]",
+            "[-4]",
+        ):
+            assert decode_splitter_sizes(bad) is None, bad
+        for bad in (
+            "not-json",
+            "{bad",
+            "123",
+            "null",
+            "[]",
+            "{}",
+            "[true]",
+            '{"a": 1}',
+            '{"a": "true"}',
+            '{"a": null}',
+        ):
+            assert decode_section_states(bad) is None, bad
 
 
 class TestWorkspacePersistence:
@@ -330,6 +422,91 @@ class TestWorkspacePersistence:
         assert settings.workspace.layout_state
         workspace.reset_layout()
         assert settings.workspace.layout_state == ""
+        window.close()
+
+    def test_install_restores_splitter_sizes_and_section_states(self, qapp, monkeypatch):
+        settings = SettingParams()
+        window, ui, workspace = self._install(qapp, monkeypatch, settings)
+        splitter = ui.Selection_splitter
+        # a non-default state: Files expanded while Tests, Sites & Heads and
+        # DUT stay collapsed (Temperatures stays hidden until a file loads)
+        ui.section_files.setCollapsed(False)
+        qapp.processEvents()
+        splitter.setSizes([200, 60, 0, 80, 60])
+        qapp.processEvents()
+        saved_sizes = splitter.sizes()
+        workspace.save_layout()  # dock state + both geometry fields
+        assert settings.workspace.selection_splitter_sizes
+        assert settings.workspace.section_states
+        window.close()
+
+        window2, ui2, workspace2 = self._install(qapp, monkeypatch, settings)
+        splitter2 = ui2.Selection_splitter
+        qapp.processEvents()
+        restored = splitter2.sizes()
+        assert len(restored) == splitter2.count() == 5
+        for got, want in zip(restored, saved_sizes, strict=True):
+            assert abs(got - want) <= 6, f"restored {restored} vs saved {saved_sizes}"
+        assert ui2.section_tests.isCollapsed() is False
+        assert ui2.section_files.isCollapsed() is False
+        assert ui2.section_temps.isCollapsed() is True
+        assert ui2.section_sites_heads.isCollapsed() is True
+        assert ui2.section_dut.isCollapsed() is True
+        window2.close()
+
+    def test_reset_layout_restores_default_section_states(self, qapp, monkeypatch):
+        settings = SettingParams()
+        window, ui, workspace = self._install(qapp, monkeypatch, settings)
+        ui.section_temps.show()
+        for name in SECTION_NAMES:
+            getattr(ui, name).setCollapsed(True)
+        workspace.save_layout()
+        assert settings.workspace.section_states
+        workspace.reset_action.trigger()
+        qapp.processEvents()
+        # default collapse pattern: only the Tests section is expanded
+        assert ui.section_tests.isCollapsed() is False
+        for name in SECTION_NAMES[1:]:
+            assert getattr(ui, name).isCollapsed() is True, name
+        # both geometry fields are cleared from the settings
+        assert settings.workspace.selection_splitter_sizes == ""
+        assert settings.workspace.section_states == ""
+        # and the Tests section again owns the sidebar height
+        splitter = ui.Selection_splitter
+        sizes = splitter.sizes()
+        tests_share = sizes[splitter.indexOf(ui.section_tests)]
+        files_share = sizes[splitter.indexOf(ui.section_files)]
+        assert tests_share > files_share
+        window.close()
+
+    def test_double_click_resets_sizes_only(self, qapp, monkeypatch):
+        settings = SettingParams()
+        window, ui, workspace = self._install(qapp, monkeypatch, settings)
+        splitter = ui.Selection_splitter
+        qapp.processEvents()
+        # drag the handles into a non-default distribution; the collapse
+        # states stay at their defaults (only Tests expanded)
+        ui.section_temps.show()
+        splitter.setSizes([30, 200, 0, 100, 100])
+        qapp.processEvents()
+        forced = splitter.sizes()
+        states_before = {name: getattr(ui, name).isCollapsed() for name in SECTION_NAMES}
+        handle = splitter.handle(1)
+        QtTest.QTest.mouseDClick(handle, QtCore.Qt.LeftButton)
+        qapp.processEvents()
+        reset = splitter.sizes()
+        # the Tests section reclaims the sidebar and the collapsed sections
+        # sit back at their header height
+        tests_idx = splitter.indexOf(ui.section_tests)
+        files_idx = splitter.indexOf(ui.section_files)
+        assert reset[tests_idx] > forced[tests_idx]
+        assert abs(reset[files_idx] - HEADER_HEIGHT_PX) <= 10, reset
+        # sizes only — every collapse flag is untouched
+        assert {name: getattr(ui, name).isCollapsed() for name in SECTION_NAMES} == (
+            states_before
+        )
+        # and the reset distribution is persisted
+        assert settings.workspace.selection_splitter_sizes == encode_splitter_sizes(splitter)
         window.close()
 
 

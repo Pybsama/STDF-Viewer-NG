@@ -8,7 +8,9 @@ formats thousands and defers to an explicit badge, the header accessible name
 carries title, badge/count and state, and the section keeps the objectName
 runtime wiring and geometry persistence key on. The ``SelectionSplitter``
 tests pin the double-click ``sizesReset`` request and the post-collapse
-rebalance that hands the freed space to the expanded sections.
+rebalance that hands the freed space to the expanded sections — in the
+expansion direction too, where a re-fit section takes its extra height
+back from the peers.
 """
 
 import os
@@ -199,5 +201,30 @@ class TestSelectionSplitter:
             for size, section in zip(splitter.sizes(), sections, strict=True):
                 assert size >= HEADER_HEIGHT_PX, f"{section.objectName()} shrank to {size} px"
             assert splitter.handleWidth() > 0
+        finally:
+            _close(splitter)
+
+    def test_rebalance_after_expansion_takes_from_peer(self, qapp):
+        """Expansion direction of the rebalance (Task 3 reviewer deferral):
+        a collapsed middle parked at a dragged-out 200 px re-fits to its
+        expanded size hint and the freed (or needed) space flows through the
+        expanded peers, with the total conserved."""
+        splitter, sections = _make_section_splitter(qapp)
+        middle = sections[1]
+        try:
+            middle.setCollapsed(True)
+            splitter.setSizes([50, 200, 250])
+            qapp.processEvents()
+            before = splitter.sizes()
+            assert before == [50, 200, 250]
+            middle.setCollapsed(False)
+            splitter.rebalanceAfterCollapse(middle)
+            qapp.processEvents()
+            after = splitter.sizes()
+            # the expanded middle lands at its size hint (header + content)
+            assert abs(after[1] - middle.sizeHint().height()) <= 6
+            # the total is conserved and the delta moved through the peers
+            assert sum(after) == sum(before) == 500
+            assert after[0] > before[0] and after[2] > before[2]
         finally:
             _close(splitter)

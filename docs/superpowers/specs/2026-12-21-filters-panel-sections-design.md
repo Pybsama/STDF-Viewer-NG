@@ -74,9 +74,12 @@ User decisions (from the brainstorm):
   issue's "condition column" does not exist in the NG data model); the 3 px accent bar
   alone marks selection there. Wafer rows dim their trailing file-id segment on
   unselected rows.
-- **Dock grip**: the title bar is replaced by a minimal grip-only strip (~6 px, themed,
-  no text, no buttons) so the dock's drag/dock/float affordances survive — superseding
-  the issue's literal blank-widget prescription.
+- **Dock title bar**: **update 2026-12-22 (user ruling after live testing)** — the
+  stock QDockWidget title bar STAYS. A custom grip-only strip was built first (6 px,
+  then 24 px with explicit event forwarding) but remained too small and unreliable to
+  drag, so the classic "Filters" title bar — the battle-tested drag/dock/float path —
+  was restored. This supersedes both the grip-strip decision below and the issue's
+  literal blank-widget prescription.
 
 My calls (vetoable, marked in the plan):
 
@@ -150,19 +153,16 @@ Preserved invariants:
   sees a stable child count of 5; runtime only populates/updates the temperature grid.
   Splitter-size restore validates against that stable count.
 
-### Dock title bar → grip strip
+### Dock title bar (kept classic — update 2026-12-22)
 
-The default title bar ("Filters" + tiny float/close buttons) is replaced by a custom
-minimal grip widget: `selection_dock.setTitleBarWidget(grip)` where `grip` is a thin
-(~6 px) themed strip — dotted grip hint, no title text, no buttons. This supersedes the
-issue's literal blank-`QWidget` prescription so the dock keeps its mouse affordances:
-dragging the strip must move/dock/float the dock exactly as the default bar did (the
-mechanism — event propagation or an explicit drag — is the builder's call; verify with a
-manual dock-drag check, not a unit test). Optional extras (double-click to float) are
-default-off. The dock keeps its `windowTitle()` "Filters" — it still feeds the View-menu
-action text, tooltips, `retranslate()`, screen readers and the existing tests. The Tests
-section header is the visual anchor. The View-menu toggle, `Ctrl+Shift+F`, `reset_layout`
-and the stats dock are untouched.
+**Reversed by user ruling after live testing.** The build first replaced the default
+title bar ("Filters" + float/close buttons) with a custom grip-only strip (6 px, then
+24 px with explicit mouse-event forwarding to the dock's own handlers), but the strip
+stayed too small and unreliable to drag. The stock title bar is restored: dragging it
+moves/docks/floats the dock exactly as before, the dock keeps its `windowTitle()`
+"Filters" feeding the View-menu action text, tooltips, `retranslate()`, screen readers
+and the existing tests, and the View-menu toggle, `Ctrl+Shift+F`, `reset_layout` and the
+stats dock are untouched. The section headers remain the panel's visual anchor.
 
 ### Search row
 
@@ -237,9 +237,9 @@ From the issue, plus the decisions above:
 
 - [ ] Tests / Files / Temperatures / Sites & Heads / DUT all use one `CollapsibleSection`
       implementation (chevron + title + count); sections default-collapsed per the table.
-- [ ] Dock title bar replaced by the minimal grip strip (no text, no buttons); drag /
-      dock / float still work via the grip; View-menu toggle works; `Ctrl+Shift+F`
-      unchanged; stats dock untouched.
+- [ ] Dock keeps the stock title bar (user ruling 2026-12-22 — the grip strip was
+      discarded); drag / dock / float work as before; View-menu toggle works;
+      `Ctrl+Shift+F` unchanged; stats dock untouched.
 - [ ] Search: placeholder, inline clear, `⌘F` (expands Tests if collapsed, then focuses),
       live `n of m` only while filtering; Bin-tab disable rule preserved.
 - [ ] Wafer mode swaps the section content and header to `Wafers N`; wafer rows get the
