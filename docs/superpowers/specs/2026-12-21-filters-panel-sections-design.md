@@ -90,7 +90,15 @@ My calls (vetoable, marked in the plan):
   section itself is built by the UI file so the splitter has a stable child count at
   `Workspace` init; runtime only fills it.
 - Section headers show **total** counts (model/checkbox counts), never filtered counts;
-  only the search row shows "n of m".
+  only the search row shows "n of m". — **update 2026-12-22 (user ruling, Task 6b)**:
+  reversed for the checkbox sections — Files, Temperatures and Sites & Heads badges show
+  the SELECTED count in the search bar's "n of m" form while anything is selected and fall
+  back to the plain total when nothing is; Tests/Wafers keeps the plain total (the search
+  row still owns the test list's "n of m"). The DUT badge counts the options engaged away
+  from their defaults as "n of 4" (supersede ≠ Default, result ≠ All, exclude-aborted,
+  match-wafer-XY enabled AND checked — a greyed-out control never counts); the "N excl"
+  manual-exclusion badge still overrides while exclusions exist, and the badge hides when
+  neither applies.
 - `⌘F` expands the Tests section first if it is collapsed, then focuses the field.
 - Collapse/expanded state persists alongside splitter sizes; Reset Layout restores the
   default collapse states too.
@@ -242,6 +250,13 @@ From the issue, plus the decisions above:
       `Ctrl+Shift+F` unchanged; stats dock untouched.
 - [ ] Search: placeholder, inline clear, `⌘F` (expands Tests if collapsed, then focuses),
       live `n of m` only while filtering; Bin-tab disable rule preserved.
+- [ ] Selected-count badges (Task 6b, user ruling 2026-12-22): Files / Temperatures /
+      Sites & Heads headers show the selected count as "n of m" while anything is selected
+      and the plain total otherwise; the DUT header shows "n of 4" active options
+      (supersede ≠ Default, result ≠ All, exclude-aborted, match-wafer-XY enabled AND
+      checked), overridden by "N excl" while manual exclusions exist and hidden when
+      neither applies; Tests/Wafers keeps the plain total; badges update live through the
+      existing `clicked → onSelect → _updateSectionCounts` chain.
 - [ ] Wafer mode swaps the section content and header to `Wafers N`; wafer rows get the
       same accent-bar treatment.
 - [ ] Selected row: 3 px accent bar; wafer rows dim their file-id segment when

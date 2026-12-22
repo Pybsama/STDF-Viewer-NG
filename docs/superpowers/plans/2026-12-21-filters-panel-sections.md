@@ -472,6 +472,50 @@ git commit -m "feat(ui): retranslate the filters panel (issue #69)"
 
 ---
 
+### Task 6b: Selected-count section badges (user directive 2026-12-22, queued between Tasks 8 and 9)
+
+**Files:**
+- Modify: `STDF-Viewer.py`
+- Test: `tests/test_selection_panel.py` (extend `TestSectionCounts`)
+- Amend: `docs/superpowers/specs/2026-12-21-filters-panel-sections-design.md` (decisions bullet + acceptance criterion)
+
+**User rulings 2026-12-22** (supersede the Task 6 "counts are totals" ruling for Files/Temperatures/Sites & Heads/DUT):
+1. Files, Temperatures and Sites & Heads badges show the SELECTED count in the search bar's "n of m" form while anything is selected; when NOTHING is selected they show the plain total (the Task 6 look). The Tests/Wafers badge is UNCHANGED (totals + the Wafer-tab header swap stay exactly as Task 6 delivered) and the search count label itself is unchanged.
+2. DUT badge = ACTIVE OPTIONS count "n of 4": (a) Supersede ≠ Default, (b) Result ≠ All, (c) Exclude-Aborted checked, (d) Match-Wafer-XY enabled AND checked (`isEnabled() and isChecked()` — a greyed-out control never counts). "N excl" (manual exclusions) still OVERRIDES the badge while exclusions exist; badge hidden (`setBadge(None)`) when neither applies.
+
+**Interfaces:**
+- Consumes: `CollapsibleSection.setCount/setBadge` (an explicit badge replaces the count; `setBadge(None)` falls back to the count), the checkbox dicts, `getSupersedeMode/getResultMode/isExcludeAborted/isMatchWaferXY`, `_updateExcludedDutsBadge`.
+- Produces: `_updateSectionCounts` renders the three selected-count badges (plain total → `setCount(int)` with comma grouping, "n of m" → `setBadge(self.tr("%d of %d") % (sel, total))` — same pill; Files hidden at ≤ 1 file keeps its no-badge behavior); `_syncDutSelectionWidgets` renders the DUT "n of 4" / "N excl" badge.
+- Live updates are free through the existing `clicked → onSelect` chain (`_updateSectionCounts` and `_syncDutSelectionWidgets` both run at the end of `onSelect`) — verified coverage: the temp/site/head/file checkboxes (`connectCheckbox`'s dict loop, re-run after every `refresh*Checkbox`), the `All` button, check/clear-all (`toggleSite` → `onSelect`), the three supersede + three result radios, `matchWaferXY_cb`, `excludeAborted_cb` and `excludedReset_btn` (`onResetExcludedDuts` → `onSelect`). No new connect needed.
+
+- [ ] **Step 1: Write the failing tests** (extend `tests/test_selection_panel.py::TestSectionCounts`; the holder needs real-checkbox populations in the four `*_cb_dict`s — `isChecked()` is now read):
+
+  - `test_selected_counts_show_n_of_m`: partial selection → `"1 of 2"` / `"2 of 3"` / `"3 of 5"`; full selection (still "anything selected") → `"2 of 2"`; nothing selected → plain totals `"2"`/`"3"`/`"5"`.
+  - `test_dut_badge_counts_active_options`: UI defaults → badge hidden; greyed `matchWaferXY_cb` checked → still hidden; exclude-aborted → `"1 of 4"`; result ≠ All → `"2 of 4"`; supersede ≠ Default (+ matchXY now enabled while checked) → `"4 of 4"`; un-checking drops the count.
+  - `test_dut_exclusions_override_active_options`: 2 exclusions + 2 engaged options → `"2 excl"` wins; exclusions cleared → `"2 of 4"`.
+  - `test_live_toggles_update_section_badges`: real checkboxes wired `clicked → onSelect` (`functools.partial` — PyQt5 rejects a MethodType-over-SimpleNamespace slot); one click per section (file, temp, site, head, the real `excludeAborted_cb`) updates that badge live through the production chain; unchecking the last file → plain total.
+
+- [ ] **Step 2: Run to verify failure**
+
+Run: `python -m pytest tests/test_selection_panel.py -v -k "selected_counts or dut_badge_counts or exclusions_override or live_toggles"`
+Expected: FAIL — badges show plain totals / hidden instead of "n of m"
+
+- [ ] **Step 3: Implement** the selected-count rendering inside `_updateSectionCounts` (inline — the older holder suites bind the real method, so no new `self.`-helper) and the "n of 4" branch in `_syncDutSelectionWidgets`; add `getResultMode`/`isExcludeAborted` to the holder's MethodType binding list.
+
+- [ ] **Step 4: Run to verify pass**
+
+Run: `python -m pytest tests/test_selection_panel.py -q` → PASS; then the full suite (`python -m pytest tests/ -q`) → 1438 + 4 green.
+
+- [ ] **Step 5: Lint and commit**
+
+```bash
+ruff check STDF-Viewer.py tests/test_selection_panel.py
+git add STDF-Viewer.py tests/test_selection_panel.py docs/superpowers/specs/2026-12-21-filters-panel-sections-design.md docs/superpowers/plans/2026-12-21-filters-panel-sections.md
+git commit -m "feat(ui): selected-count section badges (issue #69)"
+```
+
+---
+
 ### Task 9: Changelog + quality gates
 
 **Files:**

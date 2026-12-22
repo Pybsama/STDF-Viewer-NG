@@ -202,6 +202,8 @@ def holder(qapp, main_window_module):
         "_updateExcludedDutsBadge",
         "_buildExcludedDutsTooltip",
         "getSupersedeMode",
+        "getResultMode",
+        "isExcludeAborted",
         "isLatestOnly",
         "isMatchWaferXY",
         "onSelect",
@@ -257,18 +259,26 @@ def _install_search_actions(holder):
 class TestSectionCounts:
     """Task 6 — live count badges, the Wafers header swap and the DUT
     exclusions badge (issue #69). Real ``MyWindow`` methods run against a
-    minimal holder with a ``MagicMock`` data interface."""
+    minimal holder with a ``MagicMock`` data interface. Task 6b (user
+    ruling 2026-12-22) adds the selected-count semantics: the Files,
+    Temperatures and Sites & Heads badges show the selected count as
+    "n of m" while anything is selected and the plain total otherwise, and
+    the DUT badge counts the active options ("n of 4") unless the "N excl"
+    manual-exclusion badge overrides it."""
 
     def test_counts_reflect_populations(self, qapp, main_window_module, holder):
         mod = main_window_module
         ui = holder.ui
         # stub populations: 2 sites, 3 heads, 2 files, 1 temperature group,
-        # 12 tests (only the len()s are read; the keys follow the production
-        # dicts — site/head/file ids and the float temperature groups)
-        holder.site_cb_dict = dict.fromkeys((0, 1))
-        holder.head_cb_dict = dict.fromkeys((0, 1, 2))
-        holder.file_cb_dict = dict.fromkeys((0, 1))
-        holder.temp_cb_dict = dict.fromkeys((25.0,))
+        # 12 tests (the selected-count rendering reads isChecked(), so the
+        # dicts carry real checkboxes — nothing checked yet, i.e. the
+        # zero-selected state whose badge is the plain total; the keys
+        # follow the production dicts — site/head/file ids and the float
+        # temperature groups)
+        holder.site_cb_dict = {site: QtWidgets.QCheckBox(holder._win) for site in (0, 1)}
+        holder.head_cb_dict = {head: QtWidgets.QCheckBox(holder._win) for head in (0, 1, 2)}
+        holder.file_cb_dict = {fid: QtWidgets.QCheckBox(holder._win) for fid in (0, 1)}
+        holder.temp_cb_dict = {25.0: QtWidgets.QCheckBox(holder._win)}
         for _ in range(12):
             holder.sim_list.appendRow(QStandardItem("test"))
         mod.MyWindow._updateSectionCounts(holder)
@@ -330,6 +340,159 @@ class TestSectionCounts:
         mod.MyWindow._syncDutSelectionWidgets(holder)
         assert badge.isVisibleTo(ui.section_dut) is False
 
+    def test_selected_counts_show_n_of_m(self, qapp, main_window_module, holder):
+        """Task 6b — while anything is selected the Files, Temperatures and
+        Sites & Heads badges show the SELECTED count in the search bar's
+        "n of m" form (user ruling 2026-12-22); when NOTHING is selected
+        the plain total (the Task 6 look) comes back."""
+        mod = main_window_module
+        ui = holder.ui
+        win = holder._win
+        holder.file_cb_dict = {fid: QtWidgets.QCheckBox(win) for fid in (0, 1)}
+        holder.temp_cb_dict = {temp: QtWidgets.QCheckBox(win) for temp in (25.0, 50.0, 75.0)}
+        holder.site_cb_dict = {site: QtWidgets.QCheckBox(win) for site in (0, 1)}
+        holder.head_cb_dict = {head: QtWidgets.QCheckBox(win) for head in (0, 1, 2)}
+        # a partial selection in every section — Sites & Heads combines its
+        # two dicts (1 site + 2 heads of 2 + 3)
+        holder.file_cb_dict[0].setChecked(True)
+        holder.temp_cb_dict[25.0].setChecked(True)
+        holder.temp_cb_dict[50.0].setChecked(True)
+        holder.site_cb_dict[0].setChecked(True)
+        holder.head_cb_dict[0].setChecked(True)
+        holder.head_cb_dict[2].setChecked(True)
+        mod.MyWindow._updateSectionCounts(holder)
+        assert _badge(ui.section_files).text() == "1 of 2"
+        assert _badge(ui.section_temps).text() == "2 of 3"
+        assert _badge(ui.section_sites_heads).text() == "3 of 5"
+        # a full selection is still "anything selected" → "n of m"
+        for cb in holder.file_cb_dict.values():
+            cb.setChecked(True)
+        mod.MyWindow._updateSectionCounts(holder)
+        assert _badge(ui.section_files).text() == "2 of 2"
+        # nothing selected anywhere → the plain totals return
+        for cb_dict in (
+            holder.file_cb_dict,
+            holder.temp_cb_dict,
+            holder.site_cb_dict,
+            holder.head_cb_dict,
+        ):
+            for cb in cb_dict.values():
+                cb.setChecked(False)
+        mod.MyWindow._updateSectionCounts(holder)
+        assert _badge(ui.section_files).text() == "2"
+        assert _badge(ui.section_temps).text() == "3"
+        assert _badge(ui.section_sites_heads).text() == "5"
+
+    def test_dut_badge_counts_active_options(self, qapp, main_window_module, holder):
+        """Task 6b — the DUT badge counts the DUT-filter options engaged
+        away from their defaults as "n of 4" (supersede ≠ Default, result ≠
+        All, exclude-aborted, match-wafer-XY enabled AND checked); a
+        greyed-out matchWaferXY_cb never counts; no active option → no
+        badge."""
+        mod = main_window_module
+        ui = holder.ui
+        badge = _badge(ui.section_dut)
+        # the UI defaults (supersede Default, result All, nothing checked,
+        # matchWaferXY disabled) engage no option → badge hidden
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.isVisibleTo(ui.section_dut) is False
+        # setChecked() works on a disabled control, but isMatchWaferXY()
+        # requires isEnabled() too — the greyed option is never counted
+        ui.matchWaferXY_cb.setChecked(True)
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.isVisibleTo(ui.section_dut) is False
+        # exclude-aborted → "1 of 4"
+        ui.excludeAborted_cb.setChecked(True)
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "1 of 4"
+        # result ≠ All → "2 of 4"
+        ui.resultFail_rb.setChecked(True)
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "2 of 4"
+        # supersede ≠ Default → "3 of 4" — and it enables matchWaferXY_cb,
+        # whose checked state now counts too → "4 of 4"
+        ui.supersedeLatest_rb.setChecked(True)
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "4 of 4"
+        # un-checking an option drops the count again
+        ui.matchWaferXY_cb.setChecked(False)
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "3 of 4"
+
+    def test_dut_exclusions_override_active_options(self, qapp, main_window_module, holder):
+        """Task 6b — the "N excl" manual-exclusion badge still overrides the
+        active-options count while exclusions exist; clearing them returns
+        to the "n of 4" badge."""
+        mod = main_window_module
+        ui = holder.ui
+        di = MagicMock()
+        di.containsWafer = True
+        # 2 manually excluded DUTs AND 2 engaged options → "2 excl" wins
+        di.getManualDutExclusions.return_value = {0: {7, 11}}
+        di.getManualDutExclusionDetails.return_value = []
+        holder.data_interface = di
+        ui.supersedeLatest_rb.setChecked(True)
+        ui.excludeAborted_cb.setChecked(True)
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        badge = _badge(ui.section_dut)
+        assert badge.text() == "2 excl"
+        assert badge.isVisibleTo(ui.section_dut)
+        # exclusions cleared → the active options count takes over
+        di.getManualDutExclusions.return_value = {}
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "2 of 4"
+        assert badge.isVisibleTo(ui.section_dut)
+
+    def test_live_toggles_update_section_badges(self, qapp, main_window_module, holder):
+        """Task 6b — one live toggle per section: real checkboxes wired
+        ``clicked → onSelect`` exactly the way ``connectCheckbox`` does, so
+        every click lands in ``_updateSectionCounts`` /
+        ``_syncDutSelectionWidgets`` and the badge updates without any
+        explicit re-render."""
+        mod = main_window_module
+        ui = holder.ui
+        populations = {}
+        for kind, keys in (
+            ("file", (0, 1)),
+            ("temp", (25.0, 50.0, 75.0)),
+            ("site", (0, 1)),
+            ("head", (0, 1, 2)),
+        ):
+            populations[kind] = {
+                key: QtWidgets.QCheckBox(holder._win) for key in keys
+            }
+            for cb in populations[kind].values():
+                # production default: everything checked; the click slot
+                # needs functools.partial (PyQt5 rejects a MethodType over a
+                # SimpleNamespace as a slot)
+                cb.setChecked(True)
+                cb.clicked.connect(partial(mod.MyWindow.onSelect, holder))
+        holder.file_cb_dict = populations["file"]
+        holder.temp_cb_dict = populations["temp"]
+        holder.site_cb_dict = populations["site"]
+        holder.head_cb_dict = populations["head"]
+        # the DUT section's live toggle rides the real excludeAborted_cb
+        ui.excludeAborted_cb.clicked.connect(partial(mod.MyWindow.onSelect, holder))
+        holder.onSelect()
+        assert _badge(ui.section_files).text() == "2 of 2"
+        assert _badge(ui.section_temps).text() == "3 of 3"
+        assert _badge(ui.section_sites_heads).text() == "5 of 5"
+        assert _badge(ui.section_dut).isVisibleTo(ui.section_dut) is False
+        # one click per section updates that section's badge live
+        populations["file"][0].click()
+        assert _badge(ui.section_files).text() == "1 of 2"
+        populations["temp"][25.0].click()
+        assert _badge(ui.section_temps).text() == "2 of 3"
+        populations["site"][0].click()
+        assert _badge(ui.section_sites_heads).text() == "4 of 5"
+        populations["head"][2].click()
+        assert _badge(ui.section_sites_heads).text() == "3 of 5"
+        ui.excludeAborted_cb.click()
+        assert _badge(ui.section_dut).text() == "1 of 4"
+        # unchecking the last file checkbox (nothing selected) → plain total
+        populations["file"][1].click()
+        assert _badge(ui.section_files).text() == "2"
+
 
 class TestSearchRow:
     """Task 7 — inline search: the live n-of-m count, the inline clear and
@@ -353,8 +516,8 @@ class TestSearchRow:
         ui.SearchBox.setText("zzz")
         assert ui.searchCount_lbl.text() == "0 of 5"
         assert ui.searchCount_lbl.isVisibleTo(ui.FT_page)
-        # while filtering, the section badge still shows the TOTAL
-        # population (Task 6 ruling: only the search row shows "n of m")
+        # while filtering, the Tests badge still shows the TOTAL population
+        # (Task 6b ruling: the search row owns the test list's "n of m")
         holder._updateSectionCounts()
         assert _badge(ui.section_tests).text() == "5"
         # clearing the text restores the full list and hides the badge

@@ -1544,11 +1544,22 @@ class MyWindow(QtWidgets.QMainWindow):
         has_wafer = self.data_interface is None or self.data_interface.containsWafer
         self.ui.matchWaferXY_cb.setEnabled(self.isLatestOnly() and has_wafer)
         count = self._updateExcludedDutsBadge()
-        # fork(falbany): issue #69 — the DUT section header carries the
-        # "N excl" badge only while manual exclusions exist; setBadge(None)
-        # hides the pill again (the section never carries a count badge of
-        # its own)
-        self.ui.section_dut.setBadge(self.tr("%d excl") % count if count > 0 else None)
+        # fork(falbany): issue #69 — the DUT section header badge. Task 6b
+        # (user ruling 2026-12-22): "N excl" (manual exclusions) still
+        # overrides, else the options engaged away from their defaults show
+        # as "n of 4" — supersede ≠ Default, result ≠ All, exclude-aborted,
+        # match-wafer-XY enabled AND checked (a greyed-out control never
+        # counts); neither applies → setBadge(None) hides the pill
+        if count > 0:
+            self.ui.section_dut.setBadge(self.tr("%d excl") % count)
+        else:
+            active = (
+                (self.getSupersedeMode() != SupersedeMode.DEFAULT)
+                + (self.getResultMode() != ResultMode.ALL)
+                + self.isExcludeAborted()
+                + self.isMatchWaferXY()
+            )
+            self.ui.section_dut.setBadge(self.tr("%d of %d") % (active, 4) if active else None)
 
     def _updateExcludedDutsBadge(self) -> int:
         """Show the `Excluded: N` badge + Reset only when manual exclusions
@@ -1578,12 +1589,16 @@ class MyWindow(QtWidgets.QMainWindow):
         """fork(falbany) issue #69: single source of truth for the section
         header count badges (see the design's Panel-structure table).
 
-        Headers always show the TOTAL population (model rows / checkbox
-        counts), never a filtered count — the search row owns "n of m". A
-        zero population renders as `setCount(None)` so no "0" badge shows.
-        The first section's title follows the Wafer tab (the same
-        `ui.tabControl` check `onSelect` uses): its list swaps to the wafer
-        model there, so the header reads "Wafers N" instead of "Tests N"."""
+        Task 6b (user ruling 2026-12-22): the Files, Temperatures and
+        Sites & Heads badges show the SELECTED count in the search bar's
+        "n of m" form while anything is selected and fall back to the
+        plain population total when nothing is (the Task 6 look). The
+        Tests/Wafers badge keeps the plain total — the search row owns the
+        test list's "n of m". A zero population renders as
+        `setCount(None)` so no "0" badge shows. The first section's title
+        follows the Wafer tab (the same `ui.tabControl` check `onSelect`
+        uses): its list swaps to the wafer model there, so the header
+        reads "Wafers N" instead of "Tests N"."""
         ui = self.ui
         if ui.tabControl.currentIndex() == tab.Wafer:
             ui.section_tests.setTitle(self.tr("Wafers"))
@@ -1592,10 +1607,23 @@ class MyWindow(QtWidgets.QMainWindow):
             ui.section_tests.setTitle(self.tr("Tests"))
             tests = self.sim_list.rowCount()
         ui.section_tests.setCount(tests or None)
-        ui.section_files.setCount(len(self.file_cb_dict) or None)
-        ui.section_temps.setCount(len(self.temp_cb_dict) or None)
-        sites_heads = len(self.site_cb_dict) + len(self.head_cb_dict)
-        ui.section_sites_heads.setCount(sites_heads or None)
+        # Task 6b: selected counts for the checkbox populations (Sites &
+        # Heads combines its two dicts) — "n of m" while anything is
+        # selected, the plain total when nothing is
+        for section, cb_dicts in (
+            (ui.section_files, (self.file_cb_dict,)),
+            (ui.section_temps, (self.temp_cb_dict,)),
+            (ui.section_sites_heads, (self.site_cb_dict, self.head_cb_dict)),
+        ):
+            total = sum(len(cb_dict) for cb_dict in cb_dicts)
+            selected = sum(
+                1 for cb_dict in cb_dicts for cb in cb_dict.values() if cb.isChecked()
+            )
+            if selected:
+                section.setBadge(self.tr("%d of %d") % (selected, total))
+            else:
+                section.setBadge(None)
+                section.setCount(total or None)
 
     def _retranslateFiltersPanel(self) -> None:
         """fork(falbany) issue #69: re-set every Filters-panel string through
