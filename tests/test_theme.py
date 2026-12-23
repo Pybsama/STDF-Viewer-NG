@@ -9,6 +9,7 @@ Spec: docs/superpowers/specs/2026-12-17-theme-selection-design.md
 """
 
 import os
+import re
 import sys
 import tomllib
 import types
@@ -29,11 +30,15 @@ from deps.theme import (
     DARK_BUTTON,
     DARK_DISABLED,
     DARK_TEXT,
+    DARK_TOOLTIP_BASE,
+    DARK_TOOLTIP_TEXT,
     DARK_WINDOW,
     HIGHLIGHT,
     LIGHT_BASE,
     LIGHT_BUTTON,
     LIGHT_TEXT,
+    LIGHT_TOOLTIP_BASE,
+    LIGHT_TOOLTIP_TEXT,
     LIGHT_WINDOW,
     THEME_MODES,
     apply_saved_theme,
@@ -223,6 +228,77 @@ class TestApplyTheme:
             assert dark.lightness() < 90
         finally:
             button.deleteLater()
+
+
+# ---------------------------------------------------------------------------
+# Tooltip colors on Qt 5 stylesheets (user report 2026-12-23)
+# ---------------------------------------------------------------------------
+
+
+_TOOLTIP_PROBE_CORNERS = ((5, 5), (74, 5), (5, 34), (74, 34))
+
+
+def _tooltip_rule(qss: str) -> str:
+    """The QToolTip rule carried by an emitted app stylesheet."""
+    match = re.search(r"QToolTip\s*\{[^}]*\}", qss)
+    assert match is not None, "the emitted stylesheet must carry a QToolTip rule"
+    return match.group(0)
+
+
+def _probe_tooltip_base(qapp, mode: str) -> QtGui.QColor:
+    """Render the emitted QToolTip rule on an 80x40 offscreen QLabel probe.
+
+    The rule is re-targeted to the probe surface (selector swap) so its
+    declarations render on a grabbable label; corner pixels sample the box
+    fill — center sampling hits text glyphs. The declarations resolve
+    through the same stylesheet palette() path a real tooltip uses.
+    """
+    apply_theme(qapp, mode)
+    rule = _tooltip_rule(build_app_stylesheet(mode))
+    label = QtWidgets.QLabel("Sample tooltip")
+    label.setStyleSheet(rule.replace("QToolTip", "QLabel"))
+    label.resize(80, 40)
+    label.show()
+    qapp.processEvents()
+    try:
+        image = label.grab().toImage()
+        corners = [image.pixelColor(x, y) for x, y in _TOOLTIP_PROBE_CORNERS]
+    finally:
+        label.deleteLater()
+    for corner in corners[1:]:
+        assert corner == corners[0], f"tooltip fill is not uniform: {corners}"
+    return corners[0]
+
+
+class TestTooltipStylesheetColors:
+    """Qt 5.15's stylesheet engine does not support the
+    palette(tool-tip-base)/palette(tool-tip-text) roles: both silently
+    resolve to palette(window), which painted near-white text on a
+    near-white box in every tooltip. The emitted rule must carry the active
+    theme's literal tooltip colors (the light theme deliberately uses a
+    dark tooltip)."""
+
+    @pytest.mark.parametrize(
+        "mode, base, text",
+        [("Light", LIGHT_TOOLTIP_BASE, LIGHT_TOOLTIP_TEXT),
+         ("Dark", DARK_TOOLTIP_BASE, DARK_TOOLTIP_TEXT)],
+        ids=["light", "dark"])
+    def test_emitted_qss_carries_the_literal_theme_tooltip_colors(self, mode, base, text):
+        qss = build_app_stylesheet(mode)
+        assert "tool-tip-" not in qss  # the unsupported roles must not return
+        rule = _tooltip_rule(qss)
+        assert base in rule
+        assert text in rule
+
+    @pytest.mark.parametrize(
+        "mode, base",
+        [("Light", LIGHT_TOOLTIP_BASE), ("Dark", DARK_TOOLTIP_BASE)],
+        ids=["light", "dark"])
+    def test_tooltip_rule_renders_the_theme_tooltip_base(self, qapp, mode, base):
+        corner = _probe_tooltip_base(qapp, mode)
+        assert corner.name() == QtGui.QColor(base).name()
+        # the reported failure mode: both roles leaked palette(window)
+        assert corner != qapp.palette().color(QtGui.QPalette.Window)
 
 
 # ---------------------------------------------------------------------------
