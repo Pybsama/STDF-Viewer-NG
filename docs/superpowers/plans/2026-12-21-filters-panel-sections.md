@@ -634,6 +634,63 @@ no-ops).
 
 ---
 
+### Task 13: Devices badge shows displayed/total devices (user rulings 2026-12-23, post-plan addition)
+
+**Files:** `STDF-Viewer.py`, `deps/DataInterface.py` (thin public total
+accessor), `CHANGELOG.md`, spec + plan docs; tests
+`tests/test_selection_panel.py`.
+
+**User rulings 2026-12-23** (supersede the Task 6b DUT-badge ruling):
+1. The Devices section badge shows the count of DISPLAYED devices out of
+   TOTAL devices for the checked files: `"x of y"` (via
+   `self.tr("%d of %d")`, ungrouped — consistent with the other badges)
+   while ANY filter hides devices (supersede mode, result filter,
+   exclude-aborted, temperature split, manual exclusions — exactly the
+   inputs of `_activeDutExclusion`); the PLAIN TOTAL when nothing is
+   hidden (the house zero-selected rule).
+2. The "n of 4" active-options form AND the "N excl" override RETIRE from
+   the badge. The in-section "Excluded: N" label + Reset button are
+   UNCHANGED (`_updateExcludedDutsBadge` stays as-is).
+3. Hidden (`setBadge(None)` + no count) when nothing is loaded (total 0).
+
+**Interfaces:** total devices come from a new thin PUBLIC
+`DataInterface.getDutTotal(selectFiles=None)` over the cached
+`_getDutRecords()` (the fids basis = `getCheckedFiles()`, the same basis
+`_activeDutExclusion` uses, so the numbers match the views); displayed =
+total − union(exclusion sets over fids) when `_activeDutExclusion()` is
+not None, else total. Every filter control already routes
+`onSelect → _syncDutSelectionWidgets`, and the final-review fix wave
+added `_syncDutSelectionWidgets()` to the retranslate tail, so the badge
+re-renders live and on language switch. Rendering path pinned to the
+other sections': `setBadge(tr("x of y"))` while a gap exists, else
+`setBadge(None)` + `setCount(total or None)`.
+
+- [ ] **Step 1: Write the failing tests** (rewrite the T6b DUT-badge pins
+  in `TestSectionCounts`): no filters → plain total; latest-only hides
+  N → "x of y"; manual exclusions contribute to the gap; temperature-split
+  filter contributes; exclude-aborted contributes; nothing loaded → badge
+  hidden; a live `excludeAborted_cb` click updates the badge. The holder
+  binds `getCheckedFiles`/`getCheckedTemperatures`/`_hasTemperatureFilter`/
+  `_hasResultFilter`/`_activeDutExclusion`/`_dutBadgeCounts`; stubs carry
+  a small explicit population (10 total devices, exclusions
+  `{0: {7, 11}}` → "8 of 10").
+
+- [ ] **Step 2: Run to verify failure** (`pytest -k dut_badge` etc. —
+  expected: the old "n of 4"/"N excl" rendering fails the new pins).
+
+- [ ] **Step 3: Implement** `DataInterface.getDutTotal` +
+  `MyWindow._dutBadgeCounts` and replace the badge block inside
+  `_syncDutSelectionWidgets` (`_activeDutExclusion` itself untouched —
+  the views call it).
+
+- [ ] **Step 4: Gates** — full suite (1466 ± test deltas), ruff on touched
+  files, pylint on touched .py files diffed against the pre-task baseline
+  blobs (zero NEW rule findings).
+
+**Commit:** `feat(ui): show displayed device counts on the Devices badge (issue #69)`
+
+---
+
 ## Out of scope (do not pick up while executing)
 
 - zh_CN translations for the new strings (`.qm` regeneration is a separate task),

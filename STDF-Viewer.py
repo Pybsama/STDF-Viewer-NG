@@ -1557,30 +1557,47 @@ class MyWindow(QtWidgets.QMainWindow):
         """Whether any Pass/Fail/Aborted filter is active in the DUT Selection tab."""
         return self.getResultMode() != ResultMode.ALL or self.isExcludeAborted()
 
+    def _dutBadgeCounts(self) -> tuple[int, int]:
+        """(displayed, total) device counts for the Devices section badge
+        (issue #69 Task 13). Total = the checked files' devices (the same
+        fid basis `_activeDutExclusion` uses, so the numbers match what the
+        views show); displayed = total minus the union of the active
+        exclusion sets while any filter is active, else total; nothing
+        loaded → (0, 0)."""
+        di = self.data_interface
+        if di is None:
+            return (0, 0)
+        total = di.getDutTotal(self.getCheckedFiles())
+        excl = self._activeDutExclusion()
+        if excl is None:
+            return (total, total)
+        hidden = sum(len(duts) for duts in excl.values())
+        return (max(total - hidden, 0), total)
+
     def _syncDutSelectionWidgets(self):
         has_wafer = self.data_interface is None or self.data_interface.containsWafer
         self.ui.matchWaferXY_cb.setEnabled(self.isLatestOnly() and has_wafer)
-        count = self._updateExcludedDutsBadge()
-        # fork(falbany): issue #69 — the DUT section header badge. Task 6b
-        # (user ruling 2026-12-22): "N excl" (manual exclusions) still
-        # overrides, else the options engaged away from their defaults show
-        # as "n of 4" — supersede ≠ Default, result ≠ All, exclude-aborted,
-        # match-wafer-XY enabled AND checked (a greyed-out control never
-        # counts); neither applies → setBadge(None) hides the pill
-        if count > 0:
-            self.ui.section_dut.setBadge(self.tr("%d excl") % count)
+        self._updateExcludedDutsBadge()
+        # fork(falbany): issue #69 — the DUT section header badge. Task 13
+        # (user rulings 2026-12-23, superseding the Task 6b "n of 4" /
+        # "N excl" forms): displayed devices over total devices for the
+        # checked files while ANY filter hides devices — supersede mode,
+        # result filter, exclude-aborted, temperature split, manual
+        # exclusions, exactly `_activeDutExclusion`'s inputs; the plain
+        # total when nothing is hidden (setCount — the same rendering path
+        # as the other sections' totals); nothing loaded hides the pill.
+        # The in-section "Excluded: N" label + Reset above stay untouched.
+        displayed, total = self._dutBadgeCounts()
+        if displayed < total:
+            self.ui.section_dut.setBadge(self.tr("%d of %d") % (displayed, total))
         else:
-            active = (
-                (self.getSupersedeMode() != SupersedeMode.DEFAULT)
-                + (self.getResultMode() != ResultMode.ALL)
-                + self.isExcludeAborted()
-                + self.isMatchWaferXY()
-            )
-            self.ui.section_dut.setBadge(self.tr("%d of %d") % (active, 4) if active else None)
+            self.ui.section_dut.setBadge(None)
+            self.ui.section_dut.setCount(total or None)
 
     def _updateExcludedDutsBadge(self) -> int:
         """Show the `Excluded: N` badge + Reset only when manual exclusions
-        exist; return the exclusion count for the section header badge."""
+        exist; return the exclusion count (the Task 13 header badge reads
+        `_dutBadgeCounts` instead — the chip stays independent)."""
         di = self.data_interface
         manual = di.getManualDutExclusions() if di is not None else {}
         count = sum(len(duts) for duts in manual.values())
@@ -1652,8 +1669,8 @@ class MyWindow(QtWidgets.QMainWindow):
         ``_updateSectionCounts`` uses (never cached — a language switch can
         land on either tab). The badges re-render through
         ``_updateSectionCounts()`` (the "n of m" formats) and
-        ``_syncDutSelectionWidgets()`` (the DUT pill: "n of 4", "N excl" and
-        the "Excluded: %d" label), the search count through
+        ``_syncDutSelectionWidgets()`` (the DUT pill's displayed/total
+        counts and the "Excluded: %d" label), the search count through
         ``_updateSearchCount()``, and the Ctrl+F action's tooltip is
         rebuilt here."""
         ui = self.ui

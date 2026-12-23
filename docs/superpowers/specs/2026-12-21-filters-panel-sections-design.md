@@ -146,7 +146,15 @@ My calls (vetoable, marked in the plan):
   from their defaults as "n of 4" (supersede ≠ Default, result ≠ All, exclude-aborted,
   match-wafer-XY enabled AND checked — a greyed-out control never counts); the "N excl"
   manual-exclusion badge still overrides while exclusions exist, and the badge hides when
-  neither applies.
+  neither applies. — **update 2026-12-23 (user rulings, Task 13, supersedes the Task 6b
+  DUT-badge ruling)**: the Devices badge shows the DISPLAYED device count over the TOTAL
+  for the checked files ("x of y", via `tr("%d of %d")` ungrouped) while ANY filter hides
+  devices — supersede mode, result filter, exclude-aborted, temperature split, manual
+  exclusions, exactly the inputs of `_activeDutExclusion`; the PLAIN TOTAL when nothing is
+  hidden (the house zero-selected rule, rendered through `setCount` like the other
+  sections' totals); hidden when nothing is loaded (total 0). The "n of 4"
+  active-options form and the "N excl" override retire from the badge; the in-section
+  "Excluded: N" label + Reset stay untouched (`_updateExcludedDutsBadge` unchanged).
 - `⌘F` expands the Tests section first if it is collapsed, then focuses the field.
 - Collapse/expanded state persists alongside splitter sizes; Reset Layout restores the
   default collapse states too.
@@ -182,7 +190,7 @@ a section; only the chevron collapses) holds five sections, top to bottom:
 | Files | file checkbox grid (existing scroll area) | loaded files | hidden until > 1 file (unchanged) |
 | Temperatures | temperature checkbox grid | group count | hidden until ≥ 2 groups (unchanged) |
 | Sites & Heads | `SITES` row (existing two-state `All` + ✓/✕ buttons) + 4-per-row site grid, hairline, `HEADS` + head grid | sites + heads | always |
-| DUT | `SUPERSEDE` radios, match-wafer (X, Y), `RESULT` radios + exclude-aborted, excluded-DUTs chip + Reset | "N excl" only when exclusions exist | always |
+| DUT | `SUPERSEDE` radios, match-wafer (X, Y), `RESULT` radios + exclude-aborted, excluded-DUTs chip + Reset | displayed/total devices while filters hide any, else the plain total (Task 13 ruling); hidden when nothing is loaded | always |
 
 Preserved invariants:
 
@@ -320,11 +328,12 @@ From the issue, plus the decisions above:
       live `n of m` only while filtering; Bin-tab disable rule preserved.
 - [ ] Selected-count badges (Task 6b, user ruling 2026-12-22): Files / Temperatures /
       Sites & Heads headers show the selected count as "n of m" while anything is selected
-      and the plain total otherwise; the DUT header shows "n of 4" active options
-      (supersede ≠ Default, result ≠ All, exclude-aborted, match-wafer-XY enabled AND
-      checked), overridden by "N excl" while manual exclusions exist and hidden when
-      neither applies; Tests/Wafers keeps the plain total; badges update live through the
-      existing `clicked → onSelect → _updateSectionCounts` chain.
+      and the plain total otherwise; Tests/Wafers keeps the plain total; badges update live
+      through the existing `clicked → onSelect → _updateSectionCounts` chain. The DUT
+      header shows displayed/total devices while any filter hides devices and the plain
+      total when nothing is, hidden when nothing is loaded (Task 13, user rulings
+      2026-12-23 — supersedes the "n of 4" / "N excl" badge forms; the in-section
+      "Excluded: N" chip + Reset are unchanged).
 - [ ] Wafer mode swaps the section content and header to `Wafers N`; wafer rows get the
       same accent-bar treatment.
 - [ ] Selected row: 3 px accent bar; wafer rows dim their file-id segment when

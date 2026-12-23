@@ -6,9 +6,10 @@ inner QTabWidget, a runtime temperature group box) with
 the generated structure Tasks 5-8 build on: the splitter child order, the
 content membership of every section, the default collapse states and the
 absence of the old chrome attributes — plus the Task-6 count badges, the
-Wafers header swap and the DUT exclusions badge, and the Task-7 search row
-(live n-of-m count, inline clear, Ctrl+F focus) — real ``MyWindow`` methods
-run against a minimal holder, the ``test_temperature_ux.py`` pattern.
+Wafers header swap and the Task-13 Devices displayed/total badge, and the
+Task-7 search row (live n-of-m count, inline clear, Ctrl+F focus) — real
+``MyWindow`` methods run against a minimal holder, the
+``test_temperature_ux.py`` pattern.
 Task 12 (user ruling 2026-12-23): the merged "Sites & Heads" section is two
 independent sections (Sites, Heads — own All row, own badge, own collapse
 state) and the DUT section's title reads "Devices" (objectName
@@ -278,6 +279,12 @@ def holder(qapp, main_window_module):
         "isExcludeAborted",
         "isLatestOnly",
         "isMatchWaferXY",
+        "getCheckedFiles",
+        "getCheckedTemperatures",
+        "_hasTemperatureFilter",
+        "_hasResultFilter",
+        "_activeDutExclusion",
+        "_dutBadgeCounts",
         "onSelect",
         # the per-section All rows (Task 12 split) and their selection reads
         "toggleSite",
@@ -339,10 +346,13 @@ class TestSectionCounts:
     minimal holder with a ``MagicMock`` data interface. Task 6b (user
     ruling 2026-12-22) adds the selected-count semantics: the Files,
     Temperatures, Sites and Heads badges show the selected count as
-    "n of m" while anything is selected and the plain total otherwise, and
-    the DUT badge counts the active options ("n of 4") unless the "N excl"
-    manual-exclusion badge overrides it. Task 12 splits the merged
-    Sites & Heads badge into independent Sites / Heads badges."""
+    "n of m" while anything is selected and the plain total otherwise.
+    Task 12 splits the merged Sites & Heads badge into independent
+    Sites / Heads badges. Task 13 (user rulings 2026-12-23) rewrites the
+    DUT-badge pins: the Devices badge shows displayed/total devices while
+    any filter hides any, the plain total when nothing is, and hides when
+    nothing is loaded — the "n of 4" active-options form and the "N excl"
+    override retire (the in-section "Excluded: N" label + Reset stay)."""
 
     def test_counts_reflect_populations(self, qapp, main_window_module, holder):
         mod = main_window_module
@@ -408,22 +418,44 @@ class TestSectionCounts:
         assert ui.section_files.isHidden()
 
     def test_dut_badge_shows_exclusions_and_clears(self, qapp, main_window_module, holder):
+        """Task 13 (user rulings 2026-12-23) — manual exclusions contribute
+        to the badge's displayed/total gap ("8 of 10"); the in-section
+        "Excluded: N" label + Reset keep their independent visibility; the
+        retired "N excl" override form must NOT come back; clearing the
+        exclusions (nothing else hidden) returns the plain total."""
         mod = main_window_module
         ui = holder.ui
         di = MagicMock()
         di.containsWafer = True
-        # dict[int, set[int]] — 2 manually excluded DUT indexes in file 0
+        # 10 devices over the checked files; the combined exclusion set
+        # hides 2 of them (file 0: DUT #7 and #11 are manually excluded)
+        di.getDutTotal.return_value = 10
+        di.getActiveDutExclusions.return_value = {0: {7, 11}}
+        di.hasManualDutExclusions.return_value = True
         di.getManualDutExclusions.return_value = {0: {7, 11}}
         di.getManualDutExclusionDetails.return_value = []
         holder.data_interface = di
+        # the Devices section starts collapsed — expand it so the chip
+        # row's visibility is observable (the header badge is not affected)
+        ui.section_dut.setCollapsed(False)
         mod.MyWindow._syncDutSelectionWidgets(holder)
         badge = _badge(ui.section_dut)
-        assert badge.text() == "2 excl"
+        assert badge.text() == "8 of 10"
         assert badge.isVisibleTo(ui.section_dut)
-        # clearing the exclusions hides the badge again (setBadge(None))
+        # the in-section chip is untouched: it keeps reporting the raw
+        # manual-exclusion count independently of the header badge
+        assert ui.excludedDuts_lbl.isVisibleTo(ui.section_dut)
+        assert ui.excludedDuts_lbl.text() == "Excluded: 2"
+        assert ui.excludedReset_btn.isVisibleTo(ui.section_dut)
+        # exclusions cleared → nothing hidden → the plain total badge
+        di.getActiveDutExclusions.return_value = {}
+        di.hasManualDutExclusions.return_value = False
         di.getManualDutExclusions.return_value = {}
         mod.MyWindow._syncDutSelectionWidgets(holder)
-        assert badge.isVisibleTo(ui.section_dut) is False
+        assert badge.text() == "10"
+        assert badge.isVisibleTo(ui.section_dut)
+        assert ui.excludedDuts_lbl.isVisibleTo(ui.section_dut) is False
+        assert ui.excludedReset_btn.isVisibleTo(ui.section_dut) is False
 
     def test_selected_counts_show_n_of_m(self, qapp, main_window_module, holder):
         """Task 6b — while anything is selected the Files, Temperatures,
@@ -472,64 +504,92 @@ class TestSectionCounts:
         assert _badge(ui.section_heads).text() == "3"
 
     def test_dut_badge_counts_active_options(self, qapp, main_window_module, holder):
-        """Task 6b — the DUT badge counts the DUT-filter options engaged
-        away from their defaults as "n of 4" (supersede ≠ Default, result ≠
-        All, exclude-aborted, match-wafer-XY enabled AND checked); a
-        greyed-out matchWaferXY_cb never counts; no active option → no
-        badge."""
+        """Task 13 (user rulings 2026-12-23) — the badge shows DISPLAYED of
+        TOTAL devices for the checked files: the plain total while nothing
+        is hidden, "x of y" while any filter hides devices (latest-only,
+        exclude-aborted, temperature split — exactly `_activeDutExclusion`'s
+        inputs). The retired "n of 4" active-options form must NOT come
+        back. A live excludeAborted_cb click updates the badge through the
+        production update chain."""
         mod = main_window_module
         ui = holder.ui
         badge = _badge(ui.section_dut)
-        # the UI defaults (supersede Default, result All, nothing checked,
-        # matchWaferXY disabled) engage no option → badge hidden
-        mod.MyWindow._syncDutSelectionWidgets(holder)
-        assert badge.isVisibleTo(ui.section_dut) is False
-        # setChecked() works on a disabled control, but isMatchWaferXY()
-        # requires isEnabled() too — the greyed option is never counted
-        ui.matchWaferXY_cb.setChecked(True)
-        mod.MyWindow._syncDutSelectionWidgets(holder)
-        assert badge.isVisibleTo(ui.section_dut) is False
-        # exclude-aborted → "1 of 4"
-        ui.excludeAborted_cb.setChecked(True)
-        mod.MyWindow._syncDutSelectionWidgets(holder)
-        assert badge.text() == "1 of 4"
-        # result ≠ All → "2 of 4"
-        ui.resultFail_rb.setChecked(True)
-        mod.MyWindow._syncDutSelectionWidgets(holder)
-        assert badge.text() == "2 of 4"
-        # supersede ≠ Default → "3 of 4" — and it enables matchWaferXY_cb,
-        # whose checked state now counts too → "4 of 4"
-        ui.supersedeLatest_rb.setChecked(True)
-        mod.MyWindow._syncDutSelectionWidgets(holder)
-        assert badge.text() == "4 of 4"
-        # un-checking an option drops the count again
-        ui.matchWaferXY_cb.setChecked(False)
-        mod.MyWindow._syncDutSelectionWidgets(holder)
-        assert badge.text() == "3 of 4"
-
-    def test_dut_exclusions_override_active_options(self, qapp, main_window_module, holder):
-        """Task 6b — the "N excl" manual-exclusion badge still overrides the
-        active-options count while exclusions exist; clearing them returns
-        to the "n of 4" badge."""
-        mod = main_window_module
-        ui = holder.ui
         di = MagicMock()
         di.containsWafer = True
-        # 2 manually excluded DUTs AND 2 engaged options → "2 excl" wins
-        di.getManualDutExclusions.return_value = {0: {7, 11}}
+        di.getDutTotal.return_value = 10
+        di.getActiveDutExclusions.return_value = {}
+        di.hasManualDutExclusions.return_value = False
+        di.getManualDutExclusions.return_value = {}
         di.getManualDutExclusionDetails.return_value = []
         holder.data_interface = di
+        # the live toggle: the real checkbox's clicked signal routed to the
+        # badge's render slot (production wires clicked → onSelect, whose
+        # first action is this sync; a full onSelect run needs a loaded
+        # database, so the holder drives the sync slot directly — the
+        # functools.partial house pattern, PyQt5 rejects a MethodType over
+        # a SimpleNamespace as a slot)
+        ui.excludeAborted_cb.clicked.connect(
+            partial(mod.MyWindow._syncDutSelectionWidgets, holder)
+        )
+        # the UI defaults engage no filter → nothing hidden → the PLAIN
+        # TOTAL (rendered through setCount like the other sections' totals)
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "10"
+        assert badge.isVisibleTo(ui.section_dut)
+        # latest-only hides 2 superseded DUTs → "8 of 10"
         ui.supersedeLatest_rb.setChecked(True)
+        di.getActiveDutExclusions.return_value = {0: {7, 11}}
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "8 of 10"
+        # a filter whose combined set is empty hides nothing → plain total
+        di.getActiveDutExclusions.return_value = {}
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "10"
+        # the temperature-split filter contributes: one of two groups
+        # unchecked while the split is active
+        holder.temp_cb_dict = {
+            temp: QtWidgets.QCheckBox(holder._win) for temp in (25.0, 50.0)
+        }
+        holder.temp_cb_dict[25.0].setChecked(True)
+        di.hasTemperatureSplit.return_value = True
+        di.getActiveDutExclusions.return_value = {1: {3}}
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "9 of 10"
+        # live toggle back at the defaults: clicking excludeAborted on the
+        # real checkbox re-renders the badge (the combined set hides 2)
+        holder.temp_cb_dict = {}
+        ui.supersedeDefault_rb.setChecked(True)
+        di.getActiveDutExclusions.return_value = {0: {7, 11}}
+        ui.excludeAborted_cb.click()
+        assert ui.excludeAborted_cb.isChecked()
+        assert badge.text() == "8 of 10"
+        # clicking it again drops the last filter → the plain total
+        di.getActiveDutExclusions.return_value = {}
+        ui.excludeAborted_cb.click()
+        assert badge.text() == "10"
+
+    def test_dut_badge_hidden_when_nothing_loaded(self, qapp, main_window_module, holder):
+        """Task 13 ruling 3 — with no database (or a zero device total) the
+        badge stays hidden even with a filter engaged: the plain-total form
+        never renders a "0" badge (the house zero-selected rule)."""
+        mod = main_window_module
+        ui = holder.ui
+        badge = _badge(ui.section_dut)
+        # nothing loaded: data_interface is None
         ui.excludeAborted_cb.setChecked(True)
         mod.MyWindow._syncDutSelectionWidgets(holder)
-        badge = _badge(ui.section_dut)
-        assert badge.text() == "2 excl"
-        assert badge.isVisibleTo(ui.section_dut)
-        # exclusions cleared → the active options count takes over
+        assert badge.isVisibleTo(ui.section_dut) is False
+        # loaded but empty: a zero total is no badge either
+        di = MagicMock()
+        di.containsWafer = True
+        di.getDutTotal.return_value = 0
+        di.getActiveDutExclusions.return_value = {}
+        di.hasManualDutExclusions.return_value = False
         di.getManualDutExclusions.return_value = {}
+        di.getManualDutExclusionDetails.return_value = []
+        holder.data_interface = di
         mod.MyWindow._syncDutSelectionWidgets(holder)
-        assert badge.text() == "2 of 4"
-        assert badge.isVisibleTo(ui.section_dut)
+        assert badge.isVisibleTo(ui.section_dut) is False
 
     def test_live_toggles_update_section_badges(self, qapp, main_window_module, holder):
         """Task 6b — one live toggle per section: real checkboxes wired
@@ -577,7 +637,9 @@ class TestSectionCounts:
         populations["head"][2].click()
         assert _badge(ui.section_heads).text() == "2 of 3"
         ui.excludeAborted_cb.click()
-        assert _badge(ui.section_dut).text() == "1 of 4"
+        # nothing is loaded (data_interface None): an engaged filter cannot
+        # badge — the Devices pill stays hidden (Task 13 ruling 3)
+        assert _badge(ui.section_dut).isVisibleTo(ui.section_dut) is False
         # unchecking the last file checkbox (nothing selected) → plain total
         populations["file"][1].click()
         assert _badge(ui.section_files).text() == "2"
@@ -781,9 +843,17 @@ class TestRetranslate:
 
     def test_retranslate_updates_panel_strings(self, monkeypatch, holder):
         ui = holder.ui
-        # a visible DUT-badge state: exclude-aborted engages one of the four
-        # filter options, so the pill renders "1 of 4" (a stale path would
-        # leave the never-rendered pill empty)
+        # a visible DUT-badge state: exclude-aborted hides 2 of the 10
+        # stubbed devices, so the pill renders "8 of 10" (a stale path
+        # would leave the never-rendered pill empty)
+        di = MagicMock()
+        di.containsWafer = True
+        di.getDutTotal.return_value = 10
+        di.getActiveDutExclusions.return_value = {0: {7, 11}}
+        di.hasManualDutExclusions.return_value = False
+        di.getManualDutExclusions.return_value = {}
+        di.getManualDutExclusionDetails.return_value = []
+        holder.data_interface = di
         ui.excludeAborted_cb.setChecked(True)
         # the fixture's identity tr() becomes a T:-prefixing fake (the
         # test_workspace.py trick, applied to the holder's plain lambda)
@@ -801,7 +871,7 @@ class TestRetranslate:
         # the DUT pill re-rendered through the retranslate path's
         # _syncDutSelectionWidgets call — its "%d of %d" format went back
         # through the T:-prefixing tr()
-        assert _badge(ui.section_dut).text() == "T:1 of 4"
+        assert _badge(ui.section_dut).text() == "T:8 of 10"
         # the Tests/Wafers title is re-derived from the current tab (the
         # same check _updateSectionCounts uses) — never cached
         ui.tabControl.setCurrentIndex(tab.Wafer)
