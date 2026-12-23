@@ -100,15 +100,18 @@ class Ui_MainWindow:
         self.LR_splitter.setChildrenCollapsible(True)
         self.LR_splitter.setObjectName("LR_splitter")
         # fork(falbany): issue #69 — the Filters sidebar is hand-maintained
-        # from here through the DUT section: a SelectionSplitter hosts five
-        # CollapsibleSections (Tests / Files / Temperatures / Sites & Heads /
+        # from here through the DUT section: a SelectionSplitter hosts six
+        # CollapsibleSections (Tests / Files / Temperatures / Sites / Heads /
         # DUT), replacing the group-box + inner-tab chrome. The sections are
         # constructed in splitter order; only section_tests starts expanded,
         # and Temperatures additionally starts hidden until >= 2 temperature
         # groups resolve (runtime refreshTemperatureCheckbox). Task 10 adds
         # the trailing stretch child (splitter_stretch): the leftover sink
-        # that keeps every dead band BELOW the last section — the splitter
-        # has six children since then.
+        # that keeps every dead band BELOW the last section. Task 12 (user
+        # rulings 2026-12-23) split the merged Sites & Heads section into
+        # independent Sites and Heads sections, and the DUT section's title
+        # reads "Devices" (its objectName — the persistence key — stays
+        # section_dut). The splitter has seven children since the split.
         self.Selection_splitter = SelectionSplitter(self.LR_splitter)
         self.Selection_splitter.setOrientation(QtCore.Qt.Vertical)
         self.Selection_splitter.setHandleWidth(SELECTION_HANDLE_WIDTH_PX)
@@ -119,10 +122,9 @@ class Ui_MainWindow:
         self.section_temps = CollapsibleSection(
             "Temperatures", "section_temps", self.Selection_splitter
         )
-        self.section_sites_heads = CollapsibleSection(
-            "Sites & Heads", "section_sites_heads", self.Selection_splitter
-        )
-        self.section_dut = CollapsibleSection("DUT", "section_dut", self.Selection_splitter)
+        self.section_sites = CollapsibleSection("Sites", "section_sites", self.Selection_splitter)
+        self.section_heads = CollapsibleSection("Heads", "section_heads", self.Selection_splitter)
+        self.section_dut = CollapsibleSection("Devices", "section_dut", self.Selection_splitter)
         self.Selection_stretch = make_stretch_child(self.Selection_splitter)
         self.Selection_splitter.addWidget(self.Selection_stretch)
         # --- Tests section: the test/wafer selection stacked widget ----------
@@ -250,15 +252,16 @@ class Ui_MainWindow:
         self.section_temps.setContent(self.temp_section_contents)
         self.section_temps.setCollapsed(True)
         self.section_temps.hide()
-        # --- Sites & Heads section: the SITES bulk controls + site grid, a
-        # hairline, then HEADS + the head grid (issue #69) ---------------------
-        self.sites_heads_contents = QtWidgets.QWidget(self.section_sites_heads)
-        self.sites_heads_contents.setObjectName("sites_heads_contents")
-        self.verticalLayout_sites_heads = QtWidgets.QVBoxLayout(self.sites_heads_contents)
-        self.verticalLayout_sites_heads.setObjectName("verticalLayout_sites_heads")
+        # --- Sites section: the SITES caption, the All/check/cancel row and
+        # the site grid in its scroll area (issue #69; Task 12 user ruling
+        # 2026-12-23 split the merged Sites & Heads section in two) ----------
+        self.sites_contents = QtWidgets.QWidget(self.section_sites)
+        self.sites_contents.setObjectName("sites_contents")
+        self.verticalLayout_sites = QtWidgets.QVBoxLayout(self.sites_contents)
+        self.verticalLayout_sites.setObjectName("verticalLayout_sites")
         # Task 10: the section's card wrapper owns the padding
-        self.verticalLayout_sites_heads.setContentsMargins(0, 0, 0, 0)
-        self.sites_lbl = QtWidgets.QLabel(self.sites_heads_contents)
+        self.verticalLayout_sites.setContentsMargins(0, 0, 0, 0)
+        self.sites_lbl = QtWidgets.QLabel(self.sites_contents)
         # fork(falbany): issue #69 — small-caps sub-labels; palette(...) so a
         # live theme switch re-resolves them (same approach as the section
         # badges in deps/CollapsibleSection.py)
@@ -270,8 +273,8 @@ class Ui_MainWindow:
         self.sites_lbl.setStyleSheet("QLabel { color: palette(mid); }")
         self.sites_lbl.setObjectName("sites_lbl")
         self.sites_lbl.setText("SITES")
-        self.verticalLayout_sites_heads.addWidget(self.sites_lbl)
-        self.scrollArea_site_selection = QtWidgets.QScrollArea(self.sites_heads_contents)
+        self.verticalLayout_sites.addWidget(self.sites_lbl)
+        self.scrollArea_site_selection = QtWidgets.QScrollArea(self.sites_contents)
         sizePolicy = QtWidgets.QSizePolicy(
             QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.MinimumExpanding
         )
@@ -354,19 +357,65 @@ class Ui_MainWindow:
         )
         self.verticalLayout_7.addItem(spacerItem1)
         self.scrollArea_site_selection.setWidget(self.site_selection_contents)
-        self.verticalLayout_sites_heads.addWidget(self.scrollArea_site_selection)
-        # fork(falbany): issue #69 — hairline between the two grids
-        self.sites_heads_line = QtWidgets.QFrame(self.sites_heads_contents)
-        self.sites_heads_line.setFrameShape(QtWidgets.QFrame.HLine)
-        self.sites_heads_line.setFrameShadow(QtWidgets.QFrame.Sunken)
-        self.sites_heads_line.setObjectName("sites_heads_line")
-        self.verticalLayout_sites_heads.addWidget(self.sites_heads_line)
-        self.heads_lbl = QtWidgets.QLabel(self.sites_heads_contents)
+        self.verticalLayout_sites.addWidget(self.scrollArea_site_selection)
+        self.section_sites.setContent(self.sites_contents)
+        self.section_sites.setCollapsed(True)
+        # --- Heads section: the HEADS caption, its own All/check/cancel row
+        # (Task 12 — pure UI selection over the head checkboxes; the site
+        # -1 semantic stays on the Sites row) and the head grid --------------
+        self.heads_contents = QtWidgets.QWidget(self.section_heads)
+        self.heads_contents.setObjectName("heads_contents")
+        self.verticalLayout_heads = QtWidgets.QVBoxLayout(self.heads_contents)
+        self.verticalLayout_heads.setObjectName("verticalLayout_heads")
+        # Task 10: the section's card wrapper owns the padding
+        self.verticalLayout_heads.setContentsMargins(0, 0, 0, 0)
+        self.heads_lbl = QtWidgets.QLabel(self.heads_contents)
         self.heads_lbl.setFont(sub_label_font)
         self.heads_lbl.setStyleSheet("QLabel { color: palette(mid); }")
         self.heads_lbl.setObjectName("heads_lbl")
         self.heads_lbl.setText("HEADS")
-        self.verticalLayout_sites_heads.addWidget(self.heads_lbl)
+        self.verticalLayout_heads.addWidget(self.heads_lbl)
+        self.horizontalLayout_head_ctrl = QtWidgets.QHBoxLayout()
+        self.horizontalLayout_head_ctrl.setObjectName("horizontalLayout_head_ctrl")
+        self.gridLayout_head_ctrl = QtWidgets.QGridLayout()
+        self.gridLayout_head_ctrl.setSizeConstraint(QtWidgets.QLayout.SetFixedSize)
+        self.gridLayout_head_ctrl.setContentsMargins(0, 0, 0, 0)
+        self.gridLayout_head_ctrl.setSpacing(10)
+        self.gridLayout_head_ctrl.setObjectName("gridLayout_head_ctrl")
+        self.allHeads_cb = QtWidgets.QCheckBox(self.heads_contents)
+        self.allHeads_cb.setChecked(True)
+        self.allHeads_cb.setObjectName("allHeads_cb")
+        self.gridLayout_head_ctrl.addWidget(self.allHeads_cb, 0, 0, 1, 1)
+        self.checkAllHeads = QtWidgets.QPushButton(self.heads_contents)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
+        sizePolicy.setHorizontalStretch(0)
+        sizePolicy.setVerticalStretch(0)
+        sizePolicy.setHeightForWidth(self.checkAllHeads.sizePolicy().hasHeightForWidth())
+        self.checkAllHeads.setSizePolicy(sizePolicy)
+        self.checkAllHeads.setMinimumSize(QtCore.QSize(65, 0))
+        self.checkAllHeads.setMaximumSize(QtCore.QSize(65, 16777215))
+        self.checkAllHeads.setObjectName("checkAllHeads")
+        self.gridLayout_head_ctrl.addWidget(self.checkAllHeads, 0, 1, 1, 1)
+        self.cancelAllHeads = QtWidgets.QPushButton(self.heads_contents)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
+        sizePolicy.setHorizontalStretch(0)
+        sizePolicy.setVerticalStretch(0)
+        sizePolicy.setHeightForWidth(self.cancelAllHeads.sizePolicy().hasHeightForWidth())
+        self.cancelAllHeads.setSizePolicy(sizePolicy)
+        self.cancelAllHeads.setMinimumSize(QtCore.QSize(65, 0))
+        self.cancelAllHeads.setMaximumSize(QtCore.QSize(65, 16777215))
+        self.cancelAllHeads.setObjectName("cancelAllHeads")
+        self.gridLayout_head_ctrl.addWidget(self.cancelAllHeads, 0, 2, 1, 1)
+        self.horizontalLayout_head_ctrl.addLayout(self.gridLayout_head_ctrl)
+        spacerItemHeadsCtrl = QtWidgets.QSpacerItem(
+            30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
+        self.horizontalLayout_head_ctrl.addItem(spacerItemHeadsCtrl)
+        self.verticalLayout_heads.addLayout(self.horizontalLayout_head_ctrl)
         self.horizontalLayout_head_hspacer = QtWidgets.QHBoxLayout()
         self.horizontalLayout_head_hspacer.setObjectName("horizontalLayout_head_hspacer")
         self.gridLayout_head_select = QtWidgets.QGridLayout()
@@ -379,9 +428,9 @@ class Ui_MainWindow:
             30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
         )
         self.horizontalLayout_head_hspacer.addItem(spacerItem2)
-        self.verticalLayout_sites_heads.addLayout(self.horizontalLayout_head_hspacer)
-        self.section_sites_heads.setContent(self.sites_heads_contents)
-        self.section_sites_heads.setCollapsed(True)
+        self.verticalLayout_heads.addLayout(self.horizontalLayout_head_hspacer)
+        self.section_heads.setContent(self.heads_contents)
+        self.section_heads.setCollapsed(True)
         # --- DUT section: caption-led labeled groups in the SITES/HEADS
         # house style (Task 10, user ruling 2026-12-22 — this supersedes the
         # "issue #210 grid coordinates kept" note: the old grid parked the
@@ -930,6 +979,10 @@ class Ui_MainWindow:
         self.All.setText(_translate("MainWindow", "All Sites"))
         self.checkAll.setText(_translate("MainWindow", "✓ All"))
         self.cancelAll.setText(_translate("MainWindow", "✕ All"))
+        # Task 12: the Heads section carries its own All row
+        self.allHeads_cb.setText(_translate("MainWindow", "All Heads"))
+        self.checkAllHeads.setText(_translate("MainWindow", "✓ All"))
+        self.cancelAllHeads.setText(_translate("MainWindow", "✕ All"))
         self.supersedeDefault_rb.setText(_translate("MainWindow", "Default"))
         self.supersedeDefault_rb.setToolTip(
             _translate(

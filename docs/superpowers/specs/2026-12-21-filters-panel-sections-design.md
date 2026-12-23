@@ -273,6 +273,26 @@ grid layouts inside the section contents. Runtime code that must follow:
 - Section titles, sub-labels and search strings enter `deps/ui/transSrc.py`; the window's
   `retranslate()` updates sections (dock titles already handled by `Workspace.retranslate`).
 
+### Sections split and rename (update 2026-12-23)
+
+Task 12 (user rulings, 2026-12-23):
+
+- The merged **Sites & Heads** section is **two independent collapsible
+  sections** — `section_sites` ("Sites") and `section_heads` ("Heads"), each
+  with its own selected-count badge, its own All/check/cancel row, its own
+  collapse state and persisted geometry. The **Sites All row keeps the legacy
+  semantic**: All checked ⇒ site `-1` joins `getCheckedSites()` (the data
+  filter reads that value). The Heads All row is pure UI (new widgets
+  `allHeads_cb` / `checkAllHeads` / `cancelAllHeads`, a `toggleHeads` mirror
+  of `toggleSite`). A pre-split config's states, saved under the merged
+  `section_sites_heads` key, map onto BOTH new sections at restore.
+- The **DUT section's title reads "Devices"** (coherence with the other
+  sections). Its objectName stays `section_dut` — the persistence key — so
+  pre-rename configs restore without migration. Domain "DUT" terminology
+  elsewhere (the Excluded label, stats columns) is unchanged.
+- The splitter carries seven children since the split (six sections + the
+  Task 10 stretch sink); `DEFAULT_COLLAPSED` keys follow.
+
 ## What's left to the builder
 
 - `CollapsibleSection` class placement, exact API names, chevron rendering, badge styling.
@@ -309,6 +329,9 @@ From the issue, plus the decisions above:
       unselected; test rows keep full-opacity text; other list/table views unaffected.
 - [ ] Splitter sizes + section collapse states persist across restart and restore;
       double-click on a handle resets sizes; Reset Layout restores default states.
+- [ ] Sites and Heads are independent sections (own badges, own All rows, own
+      persisted states; the legacy merged key maps onto both); the DUT section's
+      title reads "Devices" with its objectName (and persistence key) unchanged.
 - [ ] Headers keyboard-operable with accessible names.
 - [ ] All new strings translated; `retranslate` covers sections.
 - [ ] `tests/test_workspace.py` updated and green; new unit tests for the sections,

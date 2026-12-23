@@ -612,6 +612,28 @@ left-aligned like every other row.
 
 ---
 
+### Task 12: Split Sites & Heads; rename the DUT title (user rulings 2026-12-23, post-plan addition)
+
+**Files:** `deps/ui/stdfViewer_MainWindows.py`, `STDF-Viewer.py`, `deps/workspace.py`,
+`CHANGELOG.md`, spec + plan docs; tests `test_selection_panel.py`,
+`test_workspace.py`, `test_latest_only_ui.py`.
+
+**Scope:** the merged section becomes `section_sites` ("Sites") and
+`section_heads` ("Heads") — own badges (Task 6b rendering), own All rows (the
+Sites row keeps the site `-1` semantic; the Heads row is pure UI via
+`toggleHeads` + `allHeads_cb`/`checkAllHeads`/`cancelAllHeads`), own persisted
+states with the legacy `section_sites_heads` key mapping onto both at restore.
+The DUT section's title becomes "Devices" (`section_dut` objectName unchanged —
+the persistence key, so no migration). Splitter: seven children (six sections +
+the Task 10 stretch sink) — full child-index audit again. Two Task 10 review
+wording riders fold in (`_restore_splitter_sizes` docstring honesty; the
+deferred-sanitize rationale — pre-show sizes are zeros, so an inline pass
+no-ops).
+
+**Commit:** `feat(ui): split Sites and Heads into independent sections (issue #69)`
+
+---
+
 ## Out of scope (do not pick up while executing)
 
 - zh_CN translations for the new strings (`.qm` regeneration is a separate task),

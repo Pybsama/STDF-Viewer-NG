@@ -1159,6 +1159,17 @@ class MyWindow(QtWidgets.QMainWindow):
         if id(self.ui.cancelAll) not in self._connectedCbs:
             self.ui.cancelAll.clicked.connect(lambda: self.toggleSite(False))
             self._connectedCbs.add(id(self.ui.cancelAll))
+        # Task 12: the Heads section's own All row (pure UI — the site -1
+        # semantic stays on the Sites row above)
+        if id(self.ui.allHeads_cb) not in self._connectedCbs:
+            self.ui.allHeads_cb.clicked.connect(self.onSelect)
+            self._connectedCbs.add(id(self.ui.allHeads_cb))
+        if id(self.ui.checkAllHeads) not in self._connectedCbs:
+            self.ui.checkAllHeads.clicked.connect(lambda: self.toggleHeads(True))
+            self._connectedCbs.add(id(self.ui.checkAllHeads))
+        if id(self.ui.cancelAllHeads) not in self._connectedCbs:
+            self.ui.cancelAllHeads.clicked.connect(lambda: self.toggleHeads(False))
+            self._connectedCbs.add(id(self.ui.cancelAllHeads))
 
     def _buildFileSelectionScrollUI(self):
         """fork(falbany): put the Files section's checkbox grid inside a
@@ -1413,8 +1424,8 @@ class MyWindow(QtWidgets.QMainWindow):
             col = siteNum % self.CHECKBOX_PER_ROW
             self.ui.gridLayout_site_select.addWidget(cb, row, col)
             self.site_cb_dict[siteNum] = cb
-        # fork(falbany): issue #69 — the Sites & Heads badge follows the
-        # population (sites + heads; refreshHeadCheckbox also rides this)
+        # fork(falbany): issue #69 — the Sites badge follows the population
+        # (refreshHeadCheckbox also rides this with the Heads badge)
         self._updateSectionCounts()
 
     def refreshHeadCheckbox(self):
@@ -1444,7 +1455,8 @@ class MyWindow(QtWidgets.QMainWindow):
             headName = f"Head {headnum:d}"
             # fork(falbany): issue #69 — the old head_selection_tab died with
             # the inner tab widget; the grid reparents into its section
-            cb = QtWidgets.QCheckBox(self.ui.section_sites_heads)
+            # (Task 12: the Heads section, split from Sites & Heads)
+            cb = QtWidgets.QCheckBox(self.ui.section_heads)
             cb.setObjectName(headName)
             cb.setText(headName)
             cb.setChecked(True)
@@ -1452,8 +1464,8 @@ class MyWindow(QtWidgets.QMainWindow):
             col = headnum % self.CHECKBOX_PER_ROW
             self.ui.gridLayout_head_select.addWidget(cb, row, col)
             self.head_cb_dict[headnum] = cb
-        # fork(falbany): issue #69 — the Sites & Heads badge follows the
-        # population (sites + heads; refreshSiteCheckbox also rides this)
+        # fork(falbany): issue #69 — the Heads badge follows the population
+        # (refreshSiteCheckbox also rides this with the Sites badge)
         self._updateSectionCounts()
 
     def getCheckedFiles(self) -> list:
@@ -1594,8 +1606,8 @@ class MyWindow(QtWidgets.QMainWindow):
         """fork(falbany) issue #69: single source of truth for the section
         header count badges (see the design's Panel-structure table).
 
-        Task 6b (user ruling 2026-12-22): the Files, Temperatures and
-        Sites & Heads badges show the SELECTED count in the search bar's
+        Task 6b (user ruling 2026-12-22): the Files, Temperatures, Sites
+        and Heads badges show the SELECTED count in the search bar's
         "n of m" form while anything is selected and fall back to the
         plain population total when nothing is (the Task 6 look). The
         Tests/Wafers badge keeps the plain total — the search row owns the
@@ -1612,13 +1624,14 @@ class MyWindow(QtWidgets.QMainWindow):
             ui.section_tests.setTitle(self.tr("Tests"))
             tests = self.sim_list.rowCount()
         ui.section_tests.setCount(tests or None)
-        # Task 6b: selected counts for the checkbox populations (Sites &
-        # Heads combines its two dicts) — "n of m" while anything is
-        # selected, the plain total when nothing is
+        # Task 6b: selected counts for the checkbox populations — "n of m"
+        # while anything is selected, the plain total when nothing is
+        # (Task 12: Sites and Heads badge independently)
         for section, cb_dicts in (
             (ui.section_files, (self.file_cb_dict,)),
             (ui.section_temps, (self.temp_cb_dict,)),
-            (ui.section_sites_heads, (self.site_cb_dict, self.head_cb_dict)),
+            (ui.section_sites, (self.site_cb_dict,)),
+            (ui.section_heads, (self.head_cb_dict,)),
         ):
             total = sum(len(cb_dict) for cb_dict in cb_dicts)
             selected = sum(
@@ -1632,7 +1645,7 @@ class MyWindow(QtWidgets.QMainWindow):
 
     def _retranslateFiltersPanel(self) -> None:
         """fork(falbany) issue #69: re-set every Filters-panel string through
-        ``tr()`` on a language change — the five sections, the four grid
+        ``tr()`` on a language change — the six sections, the four grid
         sub-labels and the search placeholder are code-built, so
         ``ui.retranslateUi`` never touches them. The Tests/Wafers title is
         re-derived through the same ``ui.tabControl`` check
@@ -1647,8 +1660,9 @@ class MyWindow(QtWidgets.QMainWindow):
             ui.section_tests.setTitle(self.tr("Tests"))
         ui.section_files.setTitle(self.tr("Files"))
         ui.section_temps.setTitle(self.tr("Temperatures"))
-        ui.section_sites_heads.setTitle(self.tr("Sites & Heads"))
-        ui.section_dut.setTitle(self.tr("DUT"))
+        ui.section_sites.setTitle(self.tr("Sites"))
+        ui.section_heads.setTitle(self.tr("Heads"))
+        ui.section_dut.setTitle(self.tr("Devices"))
         ui.sites_lbl.setText(self.tr("SITES"))
         ui.heads_lbl.setText(self.tr("HEADS"))
         ui.supersede_lbl.setText(self.tr("SUPERSEDE"))
@@ -1952,6 +1966,15 @@ class MyWindow(QtWidgets.QMainWindow):
     def toggleSite(self, on=True):
         self.ui.All.setChecked(on)
         for _, cb in self.site_cb_dict.items():
+            cb.setChecked(on)
+        self.onSelect()
+
+    def toggleHeads(self, on=True):
+        """Task 12: the Heads section's own All row — a pure UI mirror of
+        ``toggleSite`` over the head checkboxes (the site -1 semantic stays
+        on the Sites row's All)."""
+        self.ui.allHeads_cb.setChecked(on)
+        for _, cb in self.head_cb_dict.items():
             cb.setChecked(on)
         self.onSelect()
 

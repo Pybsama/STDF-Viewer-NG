@@ -1,7 +1,7 @@
-"""Structure tests for the Filters panel's five collapsible sections (issue #69).
+"""Structure tests for the Filters panel's collapsible sections (issue #69).
 
 The P4 refresh replaces the panel's four chrome idioms (two group boxes, an
-inner QTabWidget, a runtime temperature group box) with five
+inner QTabWidget, a runtime temperature group box) with
 ``CollapsibleSection`` children of a ``SelectionSplitter``. These tests pin
 the generated structure Tasks 5-8 build on: the splitter child order, the
 content membership of every section, the default collapse states and the
@@ -9,6 +9,10 @@ absence of the old chrome attributes — plus the Task-6 count badges, the
 Wafers header swap and the DUT exclusions badge, and the Task-7 search row
 (live n-of-m count, inline clear, Ctrl+F focus) — real ``MyWindow`` methods
 run against a minimal holder, the ``test_temperature_ux.py`` pattern.
+Task 12 (user ruling 2026-12-23): the merged "Sites & Heads" section is two
+independent sections (Sites, Heads — own All row, own badge, own collapse
+state) and the DUT section's title reads "Devices" (objectName
+``section_dut`` unchanged).
 
 Spec: docs/superpowers/specs/2026-12-21-filters-panel-sections-design.md
 """
@@ -38,8 +42,9 @@ SECTIONS = (
     ("section_tests", "Tests"),
     ("section_files", "Files"),
     ("section_temps", "Temperatures"),
-    ("section_sites_heads", "Sites & Heads"),
-    ("section_dut", "DUT"),
+    ("section_sites", "Sites"),
+    ("section_heads", "Heads"),
+    ("section_dut", "Devices"),
 )
 
 # DUT widgets listed in the plan's Global Constraints (issue #210 result
@@ -151,17 +156,37 @@ class TestSelectionPanelStructure:
         # takes its place in the search row, hidden until filtering starts
         assert ui.searchCount_lbl.isHidden()
 
-    def test_sites_and_heads_content_membership(self, panel):
+    def test_sites_content_membership(self, panel):
         window, ui = panel
-        section = ui.section_sites_heads
+        section = ui.section_sites
         for obj in (
             ui.All,
             ui.checkAll,
             ui.cancelAll,
             ui.gridLayout_site_select,
-            ui.gridLayout_head_select,
+            ui.scrollArea_site_selection,
+            ui.sites_lbl,
         ):
             assert _has_ancestor(obj, section), obj
+
+    def test_heads_content_membership(self, panel):
+        """Task 12 (user ruling): the merged "Sites & Heads" section is two
+        independent collapsibles — the head grid, its caption and its own
+        All row live under ``section_heads``, and every merged-shape
+        attribute is gone."""
+        window, ui = panel
+        section = ui.section_heads
+        for obj in (
+            ui.heads_lbl,
+            ui.gridLayout_head_select,
+            ui.allHeads_cb,
+            ui.checkAllHeads,
+            ui.cancelAllHeads,
+        ):
+            assert _has_ancestor(obj, section), obj
+        assert not hasattr(ui, "section_sites_heads")
+        assert not hasattr(ui, "sites_heads_contents")
+        assert not hasattr(ui, "sites_heads_line")
 
     def test_dut_content_membership(self, panel):
         window, ui = panel
@@ -254,6 +279,11 @@ def holder(qapp, main_window_module):
         "isLatestOnly",
         "isMatchWaferXY",
         "onSelect",
+        # the per-section All rows (Task 12 split) and their selection reads
+        "toggleSite",
+        "toggleHeads",
+        "getCheckedSites",
+        "getCheckedHeads",
         "refreshFileCheckbox",
         # the reload path (file load / live Part-ID regex change) and the
         # helpers refreshTestList calls
@@ -308,10 +338,11 @@ class TestSectionCounts:
     exclusions badge (issue #69). Real ``MyWindow`` methods run against a
     minimal holder with a ``MagicMock`` data interface. Task 6b (user
     ruling 2026-12-22) adds the selected-count semantics: the Files,
-    Temperatures and Sites & Heads badges show the selected count as
+    Temperatures, Sites and Heads badges show the selected count as
     "n of m" while anything is selected and the plain total otherwise, and
     the DUT badge counts the active options ("n of 4") unless the "N excl"
-    manual-exclusion badge overrides it."""
+    manual-exclusion badge overrides it. Task 12 splits the merged
+    Sites & Heads badge into independent Sites / Heads badges."""
 
     def test_counts_reflect_populations(self, qapp, main_window_module, holder):
         mod = main_window_module
@@ -333,7 +364,8 @@ class TestSectionCounts:
         assert _badge(ui.section_tests).text() == "12"
         assert _badge(ui.section_files).text() == "2"
         assert _badge(ui.section_temps).text() == "1"
-        assert _badge(ui.section_sites_heads).text() == "5"
+        assert _badge(ui.section_sites).text() == "2"
+        assert _badge(ui.section_heads).text() == "3"
 
     def test_wafer_mode_swaps_header(self, qapp, main_window_module, holder):
         mod = main_window_module
@@ -361,7 +393,13 @@ class TestSectionCounts:
         # nothing loaded at all: every badge stays hidden (setCount(None)
         # path — never a "0" badge) and the call does not raise
         mod.MyWindow._updateSectionCounts(holder)
-        for name in ("section_tests", "section_files", "section_temps", "section_sites_heads"):
+        for name in (
+            "section_tests",
+            "section_files",
+            "section_temps",
+            "section_sites",
+            "section_heads",
+        ):
             section = getattr(ui, name)
             assert _badge(section).isVisibleTo(section) is False, name
         # single file: refreshFileCheckbox hides the Files section entirely
@@ -388,10 +426,11 @@ class TestSectionCounts:
         assert badge.isVisibleTo(ui.section_dut) is False
 
     def test_selected_counts_show_n_of_m(self, qapp, main_window_module, holder):
-        """Task 6b — while anything is selected the Files, Temperatures and
-        Sites & Heads badges show the SELECTED count in the search bar's
+        """Task 6b — while anything is selected the Files, Temperatures,
+        Sites and Heads badges show the SELECTED count in the search bar's
         "n of m" form (user ruling 2026-12-22); when NOTHING is selected
-        the plain total (the Task 6 look) comes back."""
+        the plain total (the Task 6 look) comes back. Task 12: Sites and
+        Heads badge independently."""
         mod = main_window_module
         ui = holder.ui
         win = holder._win
@@ -399,8 +438,8 @@ class TestSectionCounts:
         holder.temp_cb_dict = {temp: QtWidgets.QCheckBox(win) for temp in (25.0, 50.0, 75.0)}
         holder.site_cb_dict = {site: QtWidgets.QCheckBox(win) for site in (0, 1)}
         holder.head_cb_dict = {head: QtWidgets.QCheckBox(win) for head in (0, 1, 2)}
-        # a partial selection in every section — Sites & Heads combines its
-        # two dicts (1 site + 2 heads of 2 + 3)
+        # a partial selection in every section — each population badges on
+        # its own (1 of 2 sites, 2 of 3 heads)
         holder.file_cb_dict[0].setChecked(True)
         holder.temp_cb_dict[25.0].setChecked(True)
         holder.temp_cb_dict[50.0].setChecked(True)
@@ -410,7 +449,8 @@ class TestSectionCounts:
         mod.MyWindow._updateSectionCounts(holder)
         assert _badge(ui.section_files).text() == "1 of 2"
         assert _badge(ui.section_temps).text() == "2 of 3"
-        assert _badge(ui.section_sites_heads).text() == "3 of 5"
+        assert _badge(ui.section_sites).text() == "1 of 2"
+        assert _badge(ui.section_heads).text() == "2 of 3"
         # a full selection is still "anything selected" → "n of m"
         for cb in holder.file_cb_dict.values():
             cb.setChecked(True)
@@ -428,7 +468,8 @@ class TestSectionCounts:
         mod.MyWindow._updateSectionCounts(holder)
         assert _badge(ui.section_files).text() == "2"
         assert _badge(ui.section_temps).text() == "3"
-        assert _badge(ui.section_sites_heads).text() == "5"
+        assert _badge(ui.section_sites).text() == "2"
+        assert _badge(ui.section_heads).text() == "3"
 
     def test_dut_badge_counts_active_options(self, qapp, main_window_module, holder):
         """Task 6b — the DUT badge counts the DUT-filter options engaged
@@ -523,7 +564,8 @@ class TestSectionCounts:
         holder.onSelect()
         assert _badge(ui.section_files).text() == "2 of 2"
         assert _badge(ui.section_temps).text() == "3 of 3"
-        assert _badge(ui.section_sites_heads).text() == "5 of 5"
+        assert _badge(ui.section_sites).text() == "2 of 2"
+        assert _badge(ui.section_heads).text() == "3 of 3"
         assert _badge(ui.section_dut).isVisibleTo(ui.section_dut) is False
         # one click per section updates that section's badge live
         populations["file"][0].click()
@@ -531,14 +573,57 @@ class TestSectionCounts:
         populations["temp"][25.0].click()
         assert _badge(ui.section_temps).text() == "2 of 3"
         populations["site"][0].click()
-        assert _badge(ui.section_sites_heads).text() == "4 of 5"
+        assert _badge(ui.section_sites).text() == "1 of 2"
         populations["head"][2].click()
-        assert _badge(ui.section_sites_heads).text() == "3 of 5"
+        assert _badge(ui.section_heads).text() == "2 of 3"
         ui.excludeAborted_cb.click()
         assert _badge(ui.section_dut).text() == "1 of 4"
         # unchecking the last file checkbox (nothing selected) → plain total
         populations["file"][1].click()
         assert _badge(ui.section_files).text() == "2"
+
+    def test_all_rows_drive_each_population_independently(
+        self, qapp, main_window_module, holder
+    ):
+        """Task 12 — each section's All row drives its own population only.
+        The Sites row keeps the legacy semantic: All checked ⇒ site -1
+        joins ``getCheckedSites()`` (the data filter reads that value);
+        the Heads row is pure UI — it flips every head checkbox and the
+        -1 contract stays untouched."""
+        mod = main_window_module
+        ui = holder.ui
+        holder.site_cb_dict = {site: QtWidgets.QCheckBox(holder._win) for site in (0, 1)}
+        holder.head_cb_dict = {head: QtWidgets.QCheckBox(holder._win) for head in (0, 1)}
+        for cb in holder.site_cb_dict.values():
+            cb.setChecked(True)
+        for cb in holder.head_cb_dict.values():
+            cb.setChecked(True)
+        # both All rows start checked (the UI file sets them)
+        assert ui.All.isChecked()
+        assert ui.allHeads_cb.isChecked()
+        # the -1 semantic survives the split: All ⇒ -1 + every checked site
+        assert mod.MyWindow.getCheckedSites(holder) == [-1, 0, 1]
+        assert mod.MyWindow.getCheckedHeads(holder) == [0, 1]
+        # the cancel rows uncheck their own population only
+        mod.MyWindow.toggleSite(holder, on=False)
+        assert mod.MyWindow.getCheckedSites(holder) == []
+        assert mod.MyWindow.getCheckedHeads(holder) == [0, 1]
+        mod.MyWindow.toggleHeads(holder, on=False)
+        assert mod.MyWindow.getCheckedHeads(holder) == []
+        assert mod.MyWindow.getCheckedSites(holder) == []
+        # the check rows bring each population back on its own
+        mod.MyWindow.toggleSite(holder, on=True)
+        mod.MyWindow.toggleHeads(holder, on=True)
+        assert mod.MyWindow.getCheckedSites(holder) == [-1, 0, 1]
+        assert mod.MyWindow.getCheckedHeads(holder) == [0, 1]
+        # the buttons wire through the production lambdas (clicked's bool
+        # must be swallowed, not passed into toggleHeads' ``on``)
+        ui.checkAllHeads.clicked.connect(lambda: mod.MyWindow.toggleHeads(holder, True))
+        ui.cancelAllHeads.clicked.connect(lambda: mod.MyWindow.toggleHeads(holder, False))
+        ui.cancelAllHeads.click()
+        assert mod.MyWindow.getCheckedHeads(holder) == []
+        ui.checkAllHeads.click()
+        assert mod.MyWindow.getCheckedHeads(holder) == [0, 1]
 
 
 class TestSearchRow:

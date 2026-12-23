@@ -717,9 +717,11 @@ class TestQtDutSelectionUiAndFilter:
         ui.setupUi(win)
 
         # issue #69: the site_head_selection tab widget became collapsible
-        # sections; the DUT controls live in section_dut now
-        assert ui.section_sites_heads.title() == "Sites & Heads"
-        assert ui.section_dut.title() == "DUT"
+        # sections; the DUT controls live in section_dut now (Task 12: the
+        # merged section is Sites + Heads and the DUT title reads Devices)
+        assert ui.section_sites.title() == "Sites"
+        assert ui.section_heads.title() == "Heads"
+        assert ui.section_dut.title() == "Devices"
         assert ui.section_dut.isCollapsed()
         assert ui.supersedeDefault_rb.text() == "Default"
         assert ui.supersedeDefault_rb.isChecked() is True

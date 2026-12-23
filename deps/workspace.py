@@ -48,11 +48,14 @@ DEFAULT_COLLAPSED: dict[str, bool] = {
     # persistence key); only the Tests section starts expanded. The dock
     # keeps its stock title bar: a custom grip strip was tried and discarded
     # after live testing (2026-12-22) — the classic bar's drag/dock/float
-    # affordances won.
+    # affordances won. Task 12 (user ruling 2026-12-23) split the merged
+    # Sites & Heads section into section_sites + section_heads; a pre-split
+    # config's states key maps onto both (see _restore_section_states).
     "section_tests": False,
     "section_files": True,
     "section_temps": True,
-    "section_sites_heads": True,
+    "section_sites": True,
+    "section_heads": True,
     "section_dut": True,
 }
 
@@ -230,9 +233,9 @@ class Workspace:
             # dead bands inside the persisted sizes (a collapsed section
             # parked at ~330 px); applying them verbatim re-opens the
             # screenshot-2 geometry at every launch. The heal is DEFERRED
-            # like the fresh-install pin below: the dock's final height
-            # only exists after the first layout pass, and a sanitize run
-            # before it would itself be rescaled by the pending layout.
+            # like the fresh-install pin below: before the first layout
+            # pass the splitter reports all-zero sizes, so an inline run
+            # would see nothing to heal (changed=False) and silently no-op.
             QtCore.QTimer.singleShot(0, self._sanitizeRestoredGeometry)
         else:
             self._apply_default_layout()
@@ -333,13 +336,14 @@ class Workspace:
     def _restore_splitter_sizes(self, text: str) -> None:
         """Apply saved splitter sizes when their count still matches.
 
-        Task 10 (user ruling 2026-12-22): the splitter carries six children
-        since the stretch sink landed, so valid payloads have six values.
-        A five-value payload is the legacy pre-stretch shape: the missing
-        trailing value (the sink) is zero-padded so the user's section
-        geometry still restores — the sanitize pass heals the dead bands
-        those legacy payloads contain. Anything else falls back to the
-        default layout.
+        Task 10 (user ruling 2026-12-22): the splitter carries the trailing
+        stretch sink, so valid payloads have one value per child (seven
+        since the Task 12 split). A payload one value short is a legacy
+        pre-sink shape: the missing trailing value (the sink) is zero-
+        padded so the user's section geometry still restores — the
+        sanitize pass heals the dead bands those legacy payloads contain.
+        Anything else leaves the splitter's auto-redistributed geometry
+        untouched (the restore branch never falls back to defaults).
         """
         splitter = self.window.ui.Selection_splitter
         sizes = decode_splitter_sizes(text)
@@ -408,10 +412,20 @@ class Workspace:
         splitter.setSizes(sizes)
 
     def _restore_section_states(self, text: str) -> None:
-        """Apply saved collapse flags for the sections still known."""
+        """Apply saved collapse flags for the sections still known.
+
+        Task 12 (user ruling 2026-12-23): a pre-split config saves the
+        merged section's state under the ``section_sites_heads`` key —
+        that state maps onto BOTH ``section_sites`` and ``section_heads``
+        so the user's last intent survives the split. New saves write only
+        the split keys."""
         states = decode_section_states(text)
         if states is None:
             return
+        merged = states.pop("section_sites_heads", None)
+        if merged is not None:
+            states.setdefault("section_sites", merged)
+            states.setdefault("section_heads", merged)
         for section in self._sections():
             name = section.objectName()
             if name in states:

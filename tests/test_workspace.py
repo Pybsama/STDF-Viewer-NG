@@ -43,13 +43,14 @@ from deps.workspace import (
     restore_layout_state,
 )
 
-# the five CollapsibleSections the UI file builds into Selection_splitter,
-# in splitter order
+# the six CollapsibleSections the UI file builds into Selection_splitter,
+# in splitter order (Task 12: Sites & Heads is Sites + Heads)
 SECTION_NAMES = (
     "section_tests",
     "section_files",
     "section_temps",
-    "section_sites_heads",
+    "section_sites",
+    "section_heads",
     "section_dut",
 )
 
@@ -325,14 +326,14 @@ class TestGeometryEncoding:
     def test_splitter_sizes_round_trip(self, workspace_window, qapp):
         _, ui, _ = workspace_window
         splitter = ui.Selection_splitter
-        # six children since Task 10: five sections + the trailing stretch
-        splitter.setSizes([200, 40, 0, 80, 40, 30])
+        # seven children since Task 12: six sections + the trailing stretch
+        splitter.setSizes([200, 40, 0, 80, 40, 30, 10])
         qapp.processEvents()
         encoded = encode_splitter_sizes(splitter)
         assert isinstance(encoded, str) and encoded
         assert " " not in encoded  # compact JSON
         assert decode_splitter_sizes(encoded) == splitter.sizes()
-        assert len(decode_splitter_sizes(encoded)) == splitter.count() == 6
+        assert len(decode_splitter_sizes(encoded)) == splitter.count() == 7
 
     def test_section_states_round_trip(self):
         states = {"section_tests": False, "section_files": True, "section_dut": True}
@@ -454,11 +455,11 @@ class TestWorkspacePersistence:
         ui.section_files.setCollapsed(False)
         qapp.processEvents()
         available = sum(splitter.sizes())
-        sizes = [available - 90 - 28 - 28 - 28, 90, 0, 28, 28, 0]
+        sizes = [available - 90 - 28 * 4, 90, 0, 28, 28, 28, 0]
         splitter.setSizes(sizes)
         qapp.processEvents()
         saved_sizes = splitter.sizes()
-        assert len(saved_sizes) == 6
+        assert len(saved_sizes) == 7
         workspace.save_layout()  # dock state + both geometry fields
         assert settings.workspace.selection_splitter_sizes
         assert settings.workspace.section_states
@@ -468,13 +469,14 @@ class TestWorkspacePersistence:
         splitter2 = ui2.Selection_splitter
         qapp.processEvents()
         restored = splitter2.sizes()
-        assert len(restored) == splitter2.count() == 6
+        assert len(restored) == splitter2.count() == 7
         for got, want in zip(restored, saved_sizes, strict=True):
             assert abs(got - want) <= 6, f"restored {restored} vs saved {saved_sizes}"
         assert ui2.section_tests.isCollapsed() is False
         assert ui2.section_files.isCollapsed() is False
         assert ui2.section_temps.isCollapsed() is True
-        assert ui2.section_sites_heads.isCollapsed() is True
+        assert ui2.section_sites.isCollapsed() is True
+        assert ui2.section_heads.isCollapsed() is True
         assert ui2.section_dut.isCollapsed() is True
         window2.close()
 
@@ -510,7 +512,7 @@ class TestWorkspacePersistence:
         window2, ui2, workspace2 = self._install(qapp, monkeypatch, settings)
         qapp.processEvents()
         restored = ui2.Selection_splitter.sizes()
-        assert len(restored) == 6
+        assert len(restored) == 7
         for got, want in zip(restored, saved_sizes, strict=True):
             assert abs(got - want) <= 6, f"restored {restored} vs saved {saved_sizes}"
         # the saved states did apply (only the sizes were kept stable)
@@ -587,18 +589,19 @@ class TestCollapseRebalance:
     def test_collapse_shrinks_section_and_frees_space(self, workspace_window, qapp):
         window, ui, workspace = workspace_window
         splitter = ui.Selection_splitter
-        # the three-section scenario: Tests, Files and Sites & Heads
-        # expanded and visible (Temperatures is hidden until a split loads;
-        # DUT is hidden here to keep exactly three visible children)
+        # the four-section scenario: Tests, Files and Sites expanded and
+        # visible (Temperatures is hidden until a split loads; Heads and
+        # DUT are hidden here to keep exactly three visible children)
         ui.section_files.setCollapsed(False)
-        ui.section_sites_heads.setCollapsed(False)
+        ui.section_sites.setCollapsed(False)
+        ui.section_heads.hide()
         ui.section_dut.hide()
         qapp.processEvents()
-        splitter.setSizes([300, 100, 0, 100, 0, 0])
+        splitter.setSizes([300, 100, 0, 100, 0, 0, 0])
         qapp.processEvents()
         tests_idx = splitter.indexOf(ui.section_tests)
         files_idx = splitter.indexOf(ui.section_files)
-        sites_idx = splitter.indexOf(ui.section_sites_heads)
+        sites_idx = splitter.indexOf(ui.section_sites)
         dut_idx = splitter.indexOf(ui.section_dut)
         before = splitter.sizes()
         assert before[files_idx] > 0 and before[sites_idx] > 0
@@ -625,7 +628,7 @@ class TestCollapseRebalance:
         _, ui, _ = workspace_window
         splitter = ui.Selection_splitter
         sizes = splitter.sizes()
-        for name in ("section_files", "section_sites_heads", "section_dut"):
+        for name in ("section_files", "section_sites", "section_heads", "section_dut"):
             idx = splitter.indexOf(getattr(ui, name))
             assert abs(sizes[idx] - HEADER_HEIGHT_PX) <= 6, (name, sizes)
         assert sizes[splitter.indexOf(ui.section_temps)] == 0
@@ -640,19 +643,20 @@ class TestFiltersDesignPolish:
     itself at restore, every section content sits on a card surface and the
     spacing constants are pinned."""
 
-    def test_splitter_shape_is_five_sections_plus_a_stretch_child(
+    def test_splitter_shape_is_six_sections_plus_a_stretch_child(
         self, workspace_window
     ):
-        """The six-child splitter is the new stable shape: the five
-        ``CollapsibleSection``s in order, then the stretch sink."""
+        """The seven-child splitter is the new stable shape (Task 12 split
+        Sites & Heads): the six ``CollapsibleSection``s in order, then the
+        stretch sink."""
         _, ui, workspace = workspace_window
         splitter = ui.Selection_splitter
-        assert splitter.count() == 6
+        assert splitter.count() == 7
         for index, name in enumerate(SECTION_NAMES):
             section = splitter.widget(index)
             assert section is getattr(ui, name)
             assert isinstance(section, CollapsibleSection)
-        stretch = splitter.widget(5)
+        stretch = splitter.widget(6)
         assert stretch is ui.Selection_stretch
         assert stretch.objectName() == STRETCH_OBJECT_NAME
         assert not isinstance(stretch, CollapsibleSection)
@@ -662,7 +666,7 @@ class TestFiltersDesignPolish:
         assert stretch.minimumSize().height() == 0
         assert stretch.minimumSizeHint().height() <= 0
         # every Workspace child iteration keeps seeing only the sections
-        assert workspace._sections() == [splitter.widget(i) for i in range(5)]
+        assert workspace._sections() == [splitter.widget(i) for i in range(6)]
 
     def test_spacing_and_card_constants_are_pinned(self, workspace_window):
         """The compact scale the user ruling asks for: 8 px handles between
@@ -697,7 +701,8 @@ class TestFiltersDesignPolish:
             ui.verticalLayout_15,
             ui.verticalLayout_19,
             ui.verticalLayout_temp,
-            ui.verticalLayout_sites_heads,
+            ui.verticalLayout_sites,
+            ui.verticalLayout_heads,
             ui.verticalLayout_dut_contents,
         ):
             assert layout.contentsMargins() == QtCore.QMargins(0, 0, 0, 0)
@@ -817,17 +822,17 @@ class TestFiltersDesignPolish:
         window2.close()
 
     def test_clean_persisted_geometry_round_trips_untouched(self, qapp, monkeypatch):
-        """An app-shaped six-value payload (collapsed sections at the header
-        height, honest expanded sizes, a stretch value) restores verbatim —
-        the sanitize pass must not distort geometry that has nothing to
-        heal."""
+        """An app-shaped seven-value payload (collapsed sections at the
+        header height, honest expanded sizes, a stretch value) restores
+        verbatim — the sanitize pass must not distort geometry that has
+        nothing to heal. (Task 12: six sections + the sink.)"""
         settings = SettingParams()
         window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
         splitter = ui.Selection_splitter
         ui.section_files.setCollapsed(False)
         qapp.processEvents()
         available = sum(splitter.sizes())
-        splitter.setSizes([available - 120 - 28 - 28 - 28 - 44, 120, 0, 28, 28, 44])
+        splitter.setSizes([available - 120 - 28 * 4 - 44, 120, 0, 28, 28, 28, 44])
         qapp.processEvents()
         saved_sizes = splitter.sizes()
         settings.workspace.layout_state = encode_layout_state(window)
@@ -840,7 +845,7 @@ class TestFiltersDesignPolish:
         window2, ui2, workspace2 = _install_with_settings(qapp, monkeypatch, settings)
         qapp.processEvents()
         restored = ui2.Selection_splitter.sizes()
-        assert len(restored) == 6
+        assert len(restored) == 7
         for got, want in zip(restored, saved_sizes, strict=True):
             assert abs(got - want) <= 6, f"restored {restored} vs saved {saved_sizes}"
         window2.close()
@@ -894,3 +899,75 @@ class TestChangelog:
         unreleased = changelog.split("## [4.2.0]")[0]
         assert "Filters" in unreleased
         assert "#69" in unreleased
+
+
+class TestSitesHeadsSplit:
+    """Task 12 (user rulings 2026-12-23): the merged "Sites & Heads"
+    section is two independent collapsibles with their own collapse states,
+    and the DUT section's title reads "Devices". A pre-split config's
+    states (saved under the merged ``section_sites_heads`` key) map onto
+    both new sections so the user's last intent survives the rename."""
+
+    def test_restore_maps_the_legacy_merged_sites_heads_key(
+        self, qapp, monkeypatch
+    ):
+        settings = SettingParams()
+        window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
+        settings.workspace.layout_state = encode_layout_state(window)
+        # a pre-split config: only Tests expanded, the merged key collapsed
+        settings.workspace.section_states = encode_section_states(
+            {"section_tests": False, "section_sites_heads": False}
+        )
+        window.close()
+
+        window2, ui2, workspace2 = _install_with_settings(qapp, monkeypatch, settings)
+        qapp.processEvents()
+        # the merged state maps onto BOTH new sections
+        assert ui2.section_sites.isCollapsed() is False
+        assert ui2.section_heads.isCollapsed() is False
+        # ...and the unlisted sections keep the fresh defaults
+        assert ui2.section_files.isCollapsed() is True
+        assert ui2.section_dut.isCollapsed() is True
+        window2.close()
+
+    def test_split_sections_restore_their_own_states(self, qapp, monkeypatch):
+        """The two new sections persist independently: one expanded, one
+        collapsed, no cross-talk."""
+        settings = SettingParams()
+        window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
+        settings.workspace.layout_state = encode_layout_state(window)
+        settings.workspace.section_states = encode_section_states(
+            {
+                "section_tests": False,
+                "section_sites": False,
+                "section_heads": True,
+                "section_dut": True,
+            }
+        )
+        window.close()
+
+        window2, ui2, workspace2 = _install_with_settings(qapp, monkeypatch, settings)
+        qapp.processEvents()
+        assert ui2.section_sites.isCollapsed() is False
+        assert ui2.section_heads.isCollapsed() is True
+        assert ui2.section_dut.isCollapsed() is True
+        window2.close()
+
+    def test_dut_section_title_reads_devices(self, qapp, monkeypatch):
+        """Task 12 rider (user ruling): the DUT section's TITLE is
+        "Devices"; the objectName stays ``section_dut`` (the persistence
+        key), so a pre-rename config still restores its DUT state."""
+        settings = SettingParams()
+        window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
+        settings.workspace.layout_state = encode_layout_state(window)
+        settings.workspace.section_states = encode_section_states(
+            {"section_dut": False}
+        )
+        window.close()
+
+        window2, ui2, workspace2 = _install_with_settings(qapp, monkeypatch, settings)
+        qapp.processEvents()
+        assert ui2.section_dut.title() == "Devices"
+        assert ui2.section_dut.objectName() == "section_dut"
+        assert ui2.section_dut.isCollapsed() is False
+        window2.close()
