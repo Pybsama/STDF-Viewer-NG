@@ -616,7 +616,7 @@ class TestSectionCounts:
         mod.MyWindow.toggleHeads(holder, on=True)
         assert mod.MyWindow.getCheckedSites(holder) == [-1, 0, 1]
         assert mod.MyWindow.getCheckedHeads(holder) == [0, 1]
-        # the buttons wire through the production lambdas (clicked's bool
+        # test-side mirrors of the production wiring (clicked's bool
         # must be swallowed, not passed into toggleHeads' ``on``)
         ui.checkAllHeads.clicked.connect(lambda: mod.MyWindow.toggleHeads(holder, True))
         ui.cancelAllHeads.clicked.connect(lambda: mod.MyWindow.toggleHeads(holder, False))
@@ -781,6 +781,10 @@ class TestRetranslate:
 
     def test_retranslate_updates_panel_strings(self, monkeypatch, holder):
         ui = holder.ui
+        # a visible DUT-badge state: exclude-aborted engages one of the four
+        # filter options, so the pill renders "1 of 4" (a stale path would
+        # leave the never-rendered pill empty)
+        ui.excludeAborted_cb.setChecked(True)
         # the fixture's identity tr() becomes a T:-prefixing fake (the
         # test_workspace.py trick, applied to the holder's plain lambda)
         monkeypatch.setattr(holder, "tr", lambda s, *a: "T:" + str(s))
@@ -794,6 +798,10 @@ class TestRetranslate:
             assert getattr(ui, name).text().startswith("T:"), name
         # the search placeholder (the SearchBox is code-built too)
         assert ui.SearchBox.placeholderText().startswith("T:")
+        # the DUT pill re-rendered through the retranslate path's
+        # _syncDutSelectionWidgets call — its "%d of %d" format went back
+        # through the T:-prefixing tr()
+        assert _badge(ui.section_dut).text() == "T:1 of 4"
         # the Tests/Wafers title is re-derived from the current tab (the
         # same check _updateSectionCounts uses) — never cached
         ui.tabControl.setCurrentIndex(tab.Wafer)

@@ -251,7 +251,7 @@ class _SectionHeader(QtWidgets.QWidget):
         parts = [self._title]
         if self._badge_text:
             parts.append(self._badge_text)
-        parts.append("expanded" if self._expanded else "collapsed")
+        parts.append(self.tr("expanded") if self._expanded else self.tr("collapsed"))
         self.setAccessibleName(", ".join(parts))
 
 

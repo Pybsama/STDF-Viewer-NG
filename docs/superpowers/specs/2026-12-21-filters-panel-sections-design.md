@@ -18,7 +18,9 @@ inner geometry that `window.saveState()` cannot capture.
 **Goals** (all five sub-changes of issue #69):
 
 1. One collapsible-section idiom for every group in the column.
-2. Dock title bar gone; View-menu toggle and `Ctrl+Shift+F` unchanged.
+2. The Filters dock keeps its stock classic title bar (amended 2026-12-22 — see
+   "Dock title bar (kept classic)" below); the View-menu toggle and `Ctrl+Shift+F`
+   are unchanged.
 3. Search row: placeholder, inline clear, `⌘F` focus, live "12 of 1,234" count.
 4. Selected row keeps a 3 px accent bar; condition column dimmed on unselected rows.
 5. `Selection_splitter` sizes persist across restart; double-click on a handle resets.

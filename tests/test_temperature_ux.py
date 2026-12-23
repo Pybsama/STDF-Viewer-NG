@@ -944,7 +944,8 @@ class TestTemperatureSelectionSection:
         holder = self._holder(main_window_module, di)
         splitter = holder.ui.Selection_splitter
         # issue #69: the Temperatures section is built (empty) by the UI file
-        # between Files and Sites & Heads — nothing is inserted at runtime
+        # between Files and Sites (Files → Sites → Heads since Task 12) —
+        # nothing is inserted at runtime
         assert splitter.indexOf(holder.temperature_selection) == splitter.indexOf(
             holder.ui.section_files
         ) + 1

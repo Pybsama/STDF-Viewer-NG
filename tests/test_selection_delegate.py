@@ -72,7 +72,9 @@ class TestSelectionListDelegate:
         view, model = _list_view(
             "TestList",
             [f"{1000 + i}\tTest {i}" for i in range(10)],
-            background="#F5E6C8",  # beige, mixed into the highlight by the base delegate
+            # beige — the subclass deliberately bypasses the base paint,
+            # behavior-identical for items without color roles
+            background="#F5E6C8",
         )
         try:
             view.activateWindow()

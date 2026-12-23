@@ -496,8 +496,6 @@ class Workspace:
 
         Never raises: the window may already have been closed and destroyed
         by the time the event loop delivers the deferred call."""
-        # the underlying window may already have been destroyed by the time
-        # the event loop delivers the deferred call
         with contextlib.suppress(RuntimeError):
             self._apply_default_splitter_sizes()
 

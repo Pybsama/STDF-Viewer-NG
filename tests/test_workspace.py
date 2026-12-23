@@ -446,12 +446,12 @@ class TestWorkspacePersistence:
         settings = SettingParams()
         window, ui, workspace = self._install(qapp, monkeypatch, settings)
         splitter = ui.Selection_splitter
-        # a non-default state: Files expanded while Tests, Sites & Heads and
-        # DUT stay collapsed (Temperatures stays hidden until a file loads).
-        # Six children since Task 10 — craft a clean geometry the app would
-        # persist (collapsed sections at their header height, the slack in
-        # Tests and the stretch child) so the restore path sees app-shaped
-        # sizes, not legacy dead bands.
+        # a non-default state: Tests and Files expanded while Sites, Heads
+        # and DUT stay collapsed (Temperatures stays hidden until a file
+        # loads). Seven children since Task 12 — craft a clean geometry the
+        # app would persist (collapsed sections at their header height, the
+        # slack in Tests and the stretch child) so the restore path sees
+        # app-shaped sizes, not legacy dead bands.
         ui.section_files.setCollapsed(False)
         qapp.processEvents()
         available = sum(splitter.sizes())
@@ -748,15 +748,18 @@ class TestFiltersDesignPolish:
 
     def test_restore_self_heals_stale_collapsed_geometry(self, qapp, monkeypatch):
         """A pre-fix config persisted dead bands (a collapsed section parked
-        at ~330 px). The restore must pin every collapsed section back to
-        its header height and re-assign the slack to the expanded peers —
-        the stale geometry may never re-appear at startup."""
+        at ~330 px) in a T10-era six-value payload (zero-padded at restore —
+        the trailing sink value is the one missing value). The restore must
+        pin every collapsed section back to its header height and re-assign
+        the slack to the expanded peers — the stale geometry may never
+        re-appear at startup."""
         settings = SettingParams()
         window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
-        # the dirty LEGACY payload: five sizes (no stretch child yet), the
-        # collapsed Files section parked at 330 px; states are the defaults
+        # the dirty T10-era payload: a six-value shape (zero-padded at
+        # restore), the collapsed Files section parked at 330 px; states
+        # are the defaults
         settings.workspace.layout_state = encode_layout_state(window)
-        settings.workspace.selection_splitter_sizes = "[632, 28, 330, 28, 28]"
+        settings.workspace.selection_splitter_sizes = "[632, 330, 28, 28, 28, 44]"
         settings.workspace.section_states = encode_section_states(
             {name: getattr(ui, name).isCollapsed() for name in SECTION_NAMES}
         )
@@ -783,14 +786,15 @@ class TestFiltersDesignPolish:
         window2.close()
 
     def test_restore_self_heals_an_all_collapsed_dirty_geometry(self, qapp, monkeypatch):
-        """Screenshot 2 as a persisted state: five ~330 px slots, every
+        """Screenshot 2 as a persisted state: a T10-era six-value payload
+        (zero-padded at restore) parks every section slot at ~330 px, every
         section collapsed. After the restore every header sits at 28 px
         stacked at the top and the whole dead-band height ends up in the
         stretch child below the last section."""
         settings = SettingParams()
         window, ui, workspace = _install_with_settings(qapp, monkeypatch, settings)
         settings.workspace.layout_state = encode_layout_state(window)
-        settings.workspace.selection_splitter_sizes = "[330, 330, 330, 330, 330]"
+        settings.workspace.selection_splitter_sizes = "[330, 330, 330, 330, 330, 44]"
         settings.workspace.section_states = encode_section_states(
             {name: True for name in SECTION_NAMES}
         )

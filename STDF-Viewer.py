@@ -1650,9 +1650,12 @@ class MyWindow(QtWidgets.QMainWindow):
         ``ui.retranslateUi`` never touches them. The Tests/Wafers title is
         re-derived through the same ``ui.tabControl`` check
         ``_updateSectionCounts`` uses (never cached — a language switch can
-        land on either tab). Strings translated elsewhere ("Excluded: %d",
-        the tooltips) are left to their own paths; the count badges
-        re-render through ``_updateSectionCounts()``."""
+        land on either tab). The badges re-render through
+        ``_updateSectionCounts()`` (the "n of m" formats) and
+        ``_syncDutSelectionWidgets()`` (the DUT pill: "n of 4", "N excl" and
+        the "Excluded: %d" label), the search count through
+        ``_updateSearchCount()``, and the Ctrl+F action's tooltip is
+        rebuilt here."""
         ui = self.ui
         if ui.tabControl.currentIndex() == tab.Wafer:
             ui.section_tests.setTitle(self.tr("Wafers"))
@@ -1670,6 +1673,18 @@ class MyWindow(QtWidgets.QMainWindow):
         ui.SearchBox.setPlaceholderText(self.tr("Search tests…"))
         # badge text formats re-render for the new language (Task 6 counts)
         self._updateSectionCounts()
+        # Task 12 review: the DUT pill and the search count are tr()-built
+        # too — a language switch must not leave them stale
+        self._syncDutSelectionWidgets()
+        self._updateSearchCount()
+        # the Ctrl+F action is built in __init__ only (holder tests may run
+        # without it) — rebuild its tooltip for the new language
+        action = getattr(self, "_searchFocusAction", None)
+        if action is not None:
+            nativeShortcut = QtGui.QKeySequence(SEARCH_FOCUS_SHORTCUT).toString(
+                QtGui.QKeySequence.NativeText
+            )
+            action.setToolTip(f"{self.tr('Focus the test search')} ({nativeShortcut})")
 
     def _updateSearchCount(self) -> None:
         """fork(falbany) issue #69: the search row's live "n of m" label —

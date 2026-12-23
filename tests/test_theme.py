@@ -108,6 +108,10 @@ class TestDarkPalette:
         assert DARK_DISABLED == "#7C8797"
         assert ACCENT == "#009DEB"
         assert HIGHLIGHT == "#0077B6"
+        assert LIGHT_TOOLTIP_BASE == "#1F2937"
+        assert LIGHT_TOOLTIP_TEXT == "#F8FAFC"
+        assert DARK_TOOLTIP_BASE == "#232B36"
+        assert DARK_TOOLTIP_TEXT == "#E7ECF3"
 
     def test_bevel_roles_are_not_light_theme_leftovers(self, qapp):
         # the default QPalette() keeps the style's light Mid/Light/Shadow
