@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clearing the Cpk threshold or histogram bin count in Settings now keeps the
   previous value while applying other valid edits. The threshold respects the
   decimal separator used by the input field (#34).
+- File groups now select the latest start and finish times across subfiles
+  by UTC instant when their local offsets differ (#38).
 
 ## [4.2.0] - 2026-12-19
 
