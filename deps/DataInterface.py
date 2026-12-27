@@ -317,6 +317,23 @@ class DataInterface:
             )
         return self._dutRecordsCache
 
+    def getDutTotal(self, selectFiles: list[int] | None = None) -> int:
+        """Total DUT count over `selectFiles` (default: every loaded file).
+
+        fork(falbany): issue #69 Task 13 — thin public accessor over the
+        cached `_getDutRecords()`: the plain TOTAL the Devices section
+        badge falls back to; the caller derives the displayed count as
+        `total - union(getActiveDutExclusions(...))` over the same fid
+        basis. Cheap: the records build once per load, this is a len-sum
+        over the selected fids."""
+        if not self.dbConnected:
+            return 0
+        records = self._getDutRecords()
+        if selectFiles is None:
+            return sum(len(recs) for recs in records.values())
+        fids = set(selectFiles)
+        return sum(len(records[fid]) for fid in fids if fid in records)
+
     def getTemperatureGroups(self) -> list[float | None]:
         """Sorted distinct resolved temperatures over ALL DUTs (ascending,
         `None` = the `T?` group last), cached per session. Discovery is

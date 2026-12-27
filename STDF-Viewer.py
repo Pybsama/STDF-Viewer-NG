@@ -54,6 +54,10 @@ from deps.ChartWidgets import (
     TrendChart,
     WaferMap,
 )
+from deps.CollapsibleSection import (
+    CARD_PADDING_PX,
+    HEADER_HEIGHT_PX,
+)  # fork(falbany): issue #69 — 28 px section header height, Task 10 card padding
 from deps.correlation import align_on_dut, correlation_stats
 from deps.customizedQtClass import (
     AnchoredComboBox,
@@ -63,6 +67,7 @@ from deps.customizedQtClass import (
     DutSortFilter,
     DutTableColIndex,
     FileFilterProxyModel,
+    SelectionListDelegate,
     StyleDelegateForTable_List,
     TestDataTableModel,
     TestStatisticTableModel,
@@ -265,6 +270,11 @@ class StdfApplication(QApplication):
         return False
 
 
+# fork(falbany) issue #69: the search-focus shortcut, registered on the
+# window itself (the same addAction pattern the Workspace View-menu actions use)
+SEARCH_FOCUS_SHORTCUT = "Ctrl+F"
+
+
 class MyWindow(QtWidgets.QMainWindow):
     # number of checkboxes per row in
     # file/head/site selection grids
@@ -284,7 +294,6 @@ class MyWindow(QtWidgets.QMainWindow):
         # fork(falbany): issue #22 — modern scrollbars/rows + rounded tabs
         style_main_window(self)
         self.ui.tabControl.setTabShape(QtWidgets.QTabWidget.Rounded)
-        self.ui.site_head_selection.setTabShape(QtWidgets.QTabWidget.Rounded)
         # whether the load currently running (or the last one) got a database
         self._dbProduced = False
         # whether a load is running right now
@@ -327,14 +336,19 @@ class MyWindow(QtWidgets.QMainWindow):
         self.file_cb_dict = {}
         # full File Info rows of the loaded database, the table shows a filtered view
         self.fileMetaData = []
-        # fork(falbany): bound the File Selection height and scroll its grid
+        # fork(falbany): bound the Files section height and scroll its grid
         # when a huge amount of files is loaded
         self._buildFileSelectionScrollUI()
-        # hide file selection until multiple files are loaded
-        self.ui.file_selection.hide()
-        # fork(falbany) issue #30: Temperature Selection group box, built
-        # dynamically under the File Selection box (same group-box pattern;
-        # hidden until >= 2 temperature groups resolve)
+        # hide the Files section until multiple files are loaded
+        self.ui.section_files.hide()
+        # fork(falbany) issue #69: the section stays collapsed on the default
+        # first-load path — remember its capped visible-rows budget and apply
+        # it only once the user expands it (refreshFileCheckbox skips the
+        # size steal while the section is collapsed)
+        self._filesPreferredHeight = 0
+        self.ui.section_files.collapsedChanged.connect(self._onFilesSectionCollapsed)
+        # fork(falbany) issue #30: alias the Temperatures section the UI file
+        # builds empty (issue #69); hidden until >= 2 temperature groups resolve
         self._buildTemperatureSelectionUI()
         self.temp_cb_dict = {}
         self.temperature_selection.hide()
@@ -398,8 +412,33 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.actionAddFont.triggered.connect(self.onAddFont)
         self.ui.actionToXLSX.triggered.connect(self.onToXLSX)
         # init search-related UI
+        # fork(falbany): issue #69 — inline search row: the field drives the
+        # proxy filter AND the live n-of-m count; a standard-style magnifier
+        # leads, a title-bar close icon clears inline; Ctrl+F (rendered ⌘F
+        # on macOS) re-shows the dock, expands Tests and focuses the field
+        self.ui.SearchBox.setPlaceholderText(self.tr("Search tests…"))
         self.ui.SearchBox.textChanged.connect(self.proxyModel_list.setFilterWildcard)
-        self.ui.ClearButton.clicked.connect(self.clearSearchBox)
+        self.ui.SearchBox.textChanged.connect(self._updateSearchCount)
+        style = QApplication.style()
+        self.ui.SearchBox.addAction(
+            style.standardIcon(QtWidgets.QStyle.StandardPixmap.SP_FileDialogContentsView),  # pylint: disable=no-member
+            QtWidgets.QLineEdit.LeadingPosition,
+        )
+        clearAction = self.ui.SearchBox.addAction(
+            style.standardIcon(QtWidgets.QStyle.StandardPixmap.SP_TitleBarCloseButton),  # pylint: disable=no-member
+            QtWidgets.QLineEdit.TrailingPosition,
+        )
+        clearAction.triggered.connect(self.ui.SearchBox.clear)
+        self._searchFocusAction = QtWidgets.QAction(self)
+        self._searchFocusAction.setShortcut(QtGui.QKeySequence(SEARCH_FOCUS_SHORTCUT))
+        # NativeText renders ⌘F on macOS / Ctrl+F elsewhere (the Workspace
+        # _shortcut_label precedent)
+        nativeShortcut = QtGui.QKeySequence(SEARCH_FOCUS_SHORTCUT).toString(
+            QtGui.QKeySequence.NativeText
+        )
+        self._searchFocusAction.setToolTip(f"{self.tr('Focus the test search')} ({nativeShortcut})")
+        self.addAction(self._searchFocusAction)
+        self._searchFocusAction.triggered.connect(self._focusTestSearch)
         # manage tab layout
         self.tab_dict = {
             tab.Trend: {"scroll": self.ui.scrollArea_trend, "layout": self.ui.verticalLayout_trend},
@@ -536,6 +575,10 @@ class MyWindow(QtWidgets.QMainWindow):
         _app.installTranslator(self.translatorUI)
         self.ui.retranslateUi(self)
         self.workspace.retranslate()  # fork(falbany): NG#1 — retranslate dock titles and View menu
+        # fork(falbany): issue #69 — the Filters panel's own strings (sections,
+        # sub-labels, search placeholder) are code-built, so retranslateUi
+        # never reaches them; re-set them right after the dock titles
+        self._retranslateFiltersPanel()
         # loader
         _app.installTranslator(self.loader.translator)
         # exporter
@@ -1000,14 +1043,16 @@ class MyWindow(QtWidgets.QMainWindow):
         self.proxyModel_list.setSourceModel(self.sim_list)
         self.proxyModel_list.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.ui.TestList.setModel(self.proxyModel_list)
-        self.ui.TestList.setItemDelegate(StyleDelegateForTable_List(self.ui.TestList))
+        # fork(falbany): issue #69 — accent-bar selection affordance on the
+        # two filter lists (the other views keep the plain base delegate)
+        self.ui.TestList.setItemDelegate(SelectionListDelegate(self.ui.TestList))
 
         self.sim_list_wafer = QtGui.QStandardItemModel()
         self.proxyModel_list_wafer = QtCore.QSortFilterProxyModel()
         self.proxyModel_list_wafer.setSourceModel(self.sim_list_wafer)
         self.proxyModel_list_wafer.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.ui.WaferList.setModel(self.proxyModel_list_wafer)
-        self.ui.WaferList.setItemDelegate(StyleDelegateForTable_List(self.ui.WaferList))
+        self.ui.WaferList.setItemDelegate(SelectionListDelegate(self.ui.WaferList))
         # enable multi selection
         self.ui.TestList.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.ui.TestList.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -1114,15 +1159,33 @@ class MyWindow(QtWidgets.QMainWindow):
         if id(self.ui.cancelAll) not in self._connectedCbs:
             self.ui.cancelAll.clicked.connect(lambda: self.toggleSite(False))
             self._connectedCbs.add(id(self.ui.cancelAll))
+        # Task 12: the Heads section's own All row (the site -1 semantic
+        # stays on the Sites row above). Task 15 (issue #69): All Heads
+        # DRIVES the head checkboxes — clicked delivers the NEW checked
+        # state and toggleHeads flips every head checkbox and re-runs
+        # onSelect; getCheckedHeads() reads only those checkboxes, so the
+        # old bare onSelect left the views empty whenever All Heads was the
+        # only thing checked.
+        if id(self.ui.allHeads_cb) not in self._connectedCbs:
+            self.ui.allHeads_cb.clicked.connect(lambda checked: self.toggleHeads(on=checked))
+            self._connectedCbs.add(id(self.ui.allHeads_cb))
+        if id(self.ui.checkAllHeads) not in self._connectedCbs:
+            self.ui.checkAllHeads.clicked.connect(lambda: self.toggleHeads(True))
+            self._connectedCbs.add(id(self.ui.checkAllHeads))
+        if id(self.ui.cancelAllHeads) not in self._connectedCbs:
+            self.ui.cancelAllHeads.clicked.connect(lambda: self.toggleHeads(False))
+            self._connectedCbs.add(id(self.ui.cancelAllHeads))
 
     def _buildFileSelectionScrollUI(self):
-        """fork(falbany): put the File Selection checkbox grid inside a
+        """fork(falbany): put the Files section's checkbox grid inside a
         non-widget-resizable QScrollArea (same mechanics as the report
         dialog's File/Head/Site page, issue #202). The scroll contents keep
         the grid's natural size, so loading a huge amount of files scrolls
-        the rows instead of sizing the whole group box to its full grid."""
+        the rows instead of sizing the whole section to its full grid."""
         ui = self.ui
-        self.file_scroll_area = QtWidgets.QScrollArea(ui.file_selection)
+        # fork(falbany): issue #69 — the scroll area is parented on the Files
+        # CollapsibleSection's content (the old file_selection group box died)
+        self.file_scroll_area = QtWidgets.QScrollArea(ui.section_files.content())
         self.file_scroll_area.setObjectName("file_scroll_area")
         self.file_scroll_area.setWidgetResizable(False)
         self.file_scroll_area.setFrameShape(QtWidgets.QFrame.NoFrame)
@@ -1141,7 +1204,7 @@ class MyWindow(QtWidgets.QMainWindow):
         """
         Rebuild the File {fid} checkboxes of compare mode.
 
-        The whole group box is hidden unless more than one file (fid) exists,
+        The whole section is hidden unless more than one file (fid) exists,
         every file is checked by default.
         """
         # drop the old checkboxes
@@ -1153,7 +1216,8 @@ class MyWindow(QtWidgets.QMainWindow):
 
         num_files = self.data_interface.num_files if self.data_interface else 0
         if num_files <= 1:
-            self.ui.file_selection.hide()
+            self.ui.section_files.hide()
+            self._updateSectionCounts()  # issue #69: the population changed
             return
 
         fileNames = self.data_interface.getFileNames()
@@ -1173,17 +1237,20 @@ class MyWindow(QtWidgets.QMainWindow):
                 cbHeight = cb.sizeHint().height()
         # size the scrollable content to the full grid, but start with at most
         # MAX_VISIBLE_FILE_ROWS visible rows so a huge amount of files scrolls
-        # instead of growing the group box beyond the sidebar (fork(falbany))
+        # instead of growing the section beyond the sidebar (fork(falbany))
         grid = self.ui.gridLayout_file_select
         self.file_scroll_contents.resize(grid.sizeHint())
         spacing = grid.spacing()
         fullHeight = nrow * cbHeight + max(0, nrow - 1) * spacing
         visibleRows = min(nrow, self.MAX_VISIBLE_FILE_ROWS)
         visibleHeight = visibleRows * cbHeight + max(0, visibleRows - 1) * spacing
-        fs = self.ui.file_selection
+        # fork(falbany): issue #69 — the section (CollapsibleSection) is what
+        # hide()/show() target; the min/max-height budget below applies to its
+        # CONTENT widget, so `fs` is the content for the height math only
+        fs = self.ui.section_files.content()
         sa = self.file_scroll_area
-        # reset any previous range, then measure the group box chrome (title,
-        # borders, layout margins) around the scroll area at the default height
+        # reset any previous range, then measure the content chrome (layout
+        # margins, spacing) around the scroll area at the default height
         fs.setMinimumHeight(0)
         fs.setMaximumHeight(16777215)
         sa.setMinimumHeight(0)
@@ -1191,9 +1258,13 @@ class MyWindow(QtWidgets.QMainWindow):
         sa.setFixedHeight(visibleHeight)
         self.ui.verticalLayout_19.invalidate()
         fs.updateGeometry()
-        chromeHeight = fs.sizeHint().height() - visibleHeight
-        # allow the splitter to resize File Selection from one row up to the
-        # full checkbox grid; the scroll area fills the extra height
+        # fork(falbany): issue #69 Task 10 — the content sits inside the
+        # section's card wrapper, which adds a fixed 2 x CARD_PADDING_PX
+        # around it; the rest of the chrome is whatever the content layout
+        # adds around the scroll area (its margins are 0, the frame NoFrame)
+        chromeHeight = fs.sizeHint().height() - visibleHeight + 2 * CARD_PADDING_PX
+        # allow the splitter to resize the Files section from one row up to
+        # the full checkbox grid; the scroll area fills the extra height
         sa.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         sa.setMinimumHeight(cbHeight)
         sa.setMaximumHeight(fullHeight)
@@ -1201,51 +1272,68 @@ class MyWindow(QtWidgets.QMainWindow):
         fs.setMinimumHeight(chromeHeight + cbHeight)
         fs.setMaximumHeight(chromeHeight + fullHeight)
         fs.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
-        # extra vertical space belongs to the test selection pane above, not
-        # to File Selection; default it to the capped number of visible rows
+        # extra vertical space belongs to the Tests section above, not to the
+        # Files section; default it to the capped number of visible rows
         sp = self.ui.Selection_splitter
-        flexIndex = sp.indexOf(self.ui.Selection_stackedWidget)
-        idx = sp.indexOf(fs)
+        flexIndex = sp.indexOf(self.ui.section_tests)
+        idx = sp.indexOf(self.ui.section_files)
         if flexIndex >= 0 and idx >= 0:
             sp.setStretchFactor(flexIndex, 1)
             sp.setStretchFactor(idx, 0)
-        fs.show()
+        self.ui.section_files.show()
         self.ui.verticalLayout_19.invalidate()
         fs.updateGeometry()
-        preferredHeight = chromeHeight + visibleHeight
+        # the section wraps its content below the fixed 28 px header
+        preferredHeight = HEADER_HEIGHT_PX + chromeHeight + visibleHeight
+        # fork(falbany): issue #69 — remember the budget for the expansion
+        # handler, but steal the size only while the section is EXPANDED: a
+        # collapsed section shows just its header, so taking space here would
+        # shrink the Tests section for invisible content and leave a blank
+        # band under the header (the pinned default sizes must survive the
+        # first load; _onFilesSectionCollapsed re-applies this on expansion)
+        self._filesPreferredHeight = preferredHeight
+        if not self.ui.section_files.isCollapsed():
+            self._applyFilesPreferredHeight()
+        # fork(falbany): issue #69 — the Files badge follows the population
+        self._updateSectionCounts()
+
+    def _applyFilesPreferredHeight(self):
+        """Give the Files section its capped visible-rows preferred height,
+        taken from the Tests section above (issue #202 budget; recomputed by
+        every refreshFileCheckbox run and re-applied by the expansion handler
+        when the section was collapsed during the refresh)."""
+        if self._filesPreferredHeight <= 0:
+            return
+        sp = self.ui.Selection_splitter
+        idx = sp.indexOf(self.ui.section_files)
+        flexIndex = sp.indexOf(self.ui.section_tests)
         sizes = sp.sizes()
         if 0 <= idx < len(sizes):
-            delta = preferredHeight - sizes[idx]
+            delta = self._filesPreferredHeight - sizes[idx]
             if delta and 0 <= flexIndex < len(sizes) and flexIndex != idx:
-                sizes[idx] = preferredHeight
+                sizes[idx] = self._filesPreferredHeight
                 sizes[flexIndex] = max(0, sizes[flexIndex] - delta)
                 sp.setSizes(sizes)
 
+    def _onFilesSectionCollapsed(self, collapsed: bool):
+        """fork(falbany) issue #69: expanding the Files section after a load
+        applies its preferred height once — refreshFileCheckbox skipped the
+        size steal while the section was collapsed (the default state).
+        Collapsing changes nothing here: the splitter sizes stay as they are
+        and the geometry rebalance is the collapse handler's own task."""
+        if not collapsed:
+            self._applyFilesPreferredHeight()
+
     def _buildTemperatureSelectionUI(self):
-        """fork(falbany) issue #30: build the Temperature Selection group
-        box dynamically under the File Selection box — same group-box /
-        grid pattern, one checkbox per discovered temperature group."""
-        ui = self.ui
-        self.temperature_selection = QtWidgets.QGroupBox(ui.Selection_splitter)
-        self.temperature_selection.setObjectName("temperature_selection")
-        self.temperature_selection.setTitle(self.tr("Temperature Selection"))
-        self.verticalLayout_temp = QtWidgets.QVBoxLayout(self.temperature_selection)
-        # match the File Selection group box inner padding so the checkboxes
-        # do not sit flush against the group box border
-        self.verticalLayout_temp.setContentsMargins(*ui.verticalLayout_19.getContentsMargins())
-        self.verticalLayout_temp.setSpacing(ui.verticalLayout_19.spacing())
-        self.verticalLayout_temp.setObjectName("verticalLayout_temp")
-        self.gridLayout_temp_select = QtWidgets.QGridLayout()
-        self.gridLayout_temp_select.setSizeConstraint(QtWidgets.QLayout.SetFixedSize)
-        self.gridLayout_temp_select.setContentsMargins(0, 0, 0, 0)
-        self.gridLayout_temp_select.setSpacing(10)
-        self.gridLayout_temp_select.setObjectName("gridLayout_temp_select")
-        self.verticalLayout_temp.addLayout(self.gridLayout_temp_select)
-        # insert right below the File Selection box in the vertical splitter
-        ui.Selection_splitter.insertWidget(
-            ui.Selection_splitter.indexOf(ui.file_selection) + 1,
-            self.temperature_selection,
-        )
+        """fork(falbany) issue #30: alias the Temperature Selection widgets.
+
+        issue #69: the empty, hidden Temperatures section — grid included —
+        is built by the UI file as the third CollapsibleSection of the
+        Selection splitter, so no runtime widget creation (or splitter
+        insert) happens here; this only sets the aliases that
+        `refreshTemperatureCheckbox` and `getCheckedTemperatures` read."""
+        self.temperature_selection = self.ui.section_temps
+        self.gridLayout_temp_select = self.ui.gridLayout_temp_select
 
     def refreshTemperatureCheckbox(self):
         """
@@ -1253,7 +1341,7 @@ class MyWindow(QtWidgets.QMainWindow):
         loaded database's resolved groups (Part-ID tags + MIR TST_TEMP).
 
         Every group is checked by default, groups sort ascending with the
-        unresolved `T?` group last, and the whole group box hides unless
+        unresolved `T?` group last, and the whole section hides unless
         >= 2 groups resolve — single-temperature sessions stay untouched.
         """
         # drop the old checkboxes
@@ -1266,6 +1354,7 @@ class MyWindow(QtWidgets.QMainWindow):
         groups = self.data_interface.getTemperatureGroups() if self.data_interface else []
         if len(groups) < 2:
             self.temperature_selection.hide()
+            self._updateSectionCounts()  # issue #69: the population changed
             return
 
         dut_counts = self.data_interface.getTemperatureGroupCounts()
@@ -1283,16 +1372,11 @@ class MyWindow(QtWidgets.QMainWindow):
             col = index % self.CHECKBOX_PER_ROW
             self.gridLayout_temp_select.addWidget(cb, row, col)
             self.temp_cb_dict[temp] = cb
-            if index == len(groups) - 1:
-                # resize the group box to show every row — hug its natural
-                # content height (title + grid + margins) instead of a
-                # hand-rolled 50 + rows*(checkbox+7) estimate that overshoots
-                # and leaves a dead band below the checkboxes
-                # fork(falbany): issue #22
-                selectionHeight = self.temperature_selection.sizeHint().height()
-                self.temperature_selection.setMinimumHeight(selectionHeight)
-                self.temperature_selection.setMaximumHeight(selectionHeight)
+        # fork(falbany): issue #69 — the section's content sizes naturally and
+        # a collapsed section shows only its header, so the old group-box
+        # height lock is gone (the count badge rides _updateSectionCounts)
         self.temperature_selection.show()
+        self._updateSectionCounts()
 
     def getCheckedTemperatures(self) -> list | None:
         """The checked temperature groups (`None` members = the `T?` group),
@@ -1345,15 +1429,9 @@ class MyWindow(QtWidgets.QMainWindow):
             col = siteNum % self.CHECKBOX_PER_ROW
             self.ui.gridLayout_site_select.addWidget(cb, row, col)
             self.site_cb_dict[siteNum] = cb
-
-        # set max height in order to resize site/head/dut selection tab control
-        # +2: row 0 holds All/checkAll/cancelAll and sites start at row 1
-        # (min 3 rows for DUT Selection: supersede row, XY/badge row, result row)
-        nrow_sites = max(3, max(self.site_cb_dict, default=-1) // self.CHECKBOX_PER_ROW + 2)
-        selectionHeight = (
-            50 + (self.ui.gridLayout_site_select.cellRect(0, 0).height() + 7) * nrow_sites
-        )
-        self.ui.site_head_selection.setMaximumHeight(selectionHeight)
+        # fork(falbany): issue #69 — the Sites badge follows the population
+        # (refreshHeadCheckbox also rides this with the Heads badge)
+        self._updateSectionCounts()
 
     def refreshHeadCheckbox(self):
         """
@@ -1380,7 +1458,10 @@ class MyWindow(QtWidgets.QMainWindow):
             if headnum in self.head_cb_dict:
                 continue
             headName = f"Head {headnum:d}"
-            cb = QtWidgets.QCheckBox(self.ui.head_selection_tab)
+            # fork(falbany): issue #69 — the old head_selection_tab died with
+            # the inner tab widget; the grid reparents into its section
+            # (Task 12: the Heads section, split from Sites & Heads)
+            cb = QtWidgets.QCheckBox(self.ui.section_heads)
             cb.setObjectName(headName)
             cb.setText(headName)
             cb.setChecked(True)
@@ -1388,6 +1469,9 @@ class MyWindow(QtWidgets.QMainWindow):
             col = headnum % self.CHECKBOX_PER_ROW
             self.ui.gridLayout_head_select.addWidget(cb, row, col)
             self.head_cb_dict[headnum] = cb
+        # fork(falbany): issue #69 — the Heads badge follows the population
+        # (refreshSiteCheckbox also rides this with the Sites badge)
+        self._updateSectionCounts()
 
     def getCheckedFiles(self) -> list:
         """
@@ -1436,6 +1520,8 @@ class MyWindow(QtWidgets.QMainWindow):
                             self.selModel_wafer.select(
                                 proxyIndex, QtCore.QItemSelectionModel.SelectionFlag.Select
                             )
+        # fork(falbany): issue #69 — the Wafers badge follows the wafer list
+        self._updateSectionCounts()
 
     def updateModelContent(self, model, newList):
         # clear first
@@ -1476,13 +1562,47 @@ class MyWindow(QtWidgets.QMainWindow):
         """Whether any Pass/Fail/Aborted filter is active in the DUT Selection tab."""
         return self.getResultMode() != ResultMode.ALL or self.isExcludeAborted()
 
+    def _dutBadgeCounts(self) -> tuple[int, int]:
+        """(displayed, total) device counts for the Devices section badge
+        (issue #69 Task 13). Total = the checked files' devices (the same
+        fid basis `_activeDutExclusion` uses, so the numbers match what the
+        views show); displayed = total minus the union of the active
+        exclusion sets while any filter is active, else total; nothing
+        loaded → (0, 0)."""
+        di = self.data_interface
+        if di is None:
+            return (0, 0)
+        total = di.getDutTotal(self.getCheckedFiles())
+        excl = self._activeDutExclusion()
+        if excl is None:
+            return (total, total)
+        hidden = sum(len(duts) for duts in excl.values())
+        return (max(total - hidden, 0), total)
+
     def _syncDutSelectionWidgets(self):
         has_wafer = self.data_interface is None or self.data_interface.containsWafer
         self.ui.matchWaferXY_cb.setEnabled(self.isLatestOnly() and has_wafer)
         self._updateExcludedDutsBadge()
+        # fork(falbany): issue #69 — the DUT section header badge. Task 13
+        # (user rulings 2026-12-23, superseding the Task 6b "n of 4" /
+        # "N excl" forms): displayed devices over total devices for the
+        # checked files while ANY filter hides devices — supersede mode,
+        # result filter, exclude-aborted, temperature split, manual
+        # exclusions, exactly `_activeDutExclusion`'s inputs; the plain
+        # total when nothing is hidden (setCount — the same rendering path
+        # as the other sections' totals); nothing loaded hides the pill.
+        # The in-section "Excluded: N" label + Reset above stay untouched.
+        displayed, total = self._dutBadgeCounts()
+        if displayed < total:
+            self.ui.section_dut.setBadge(self.tr("%d of %d") % (displayed, total))
+        else:
+            self.ui.section_dut.setBadge(None)
+            self.ui.section_dut.setCount(total or None)
 
-    def _updateExcludedDutsBadge(self):
-        """Show the `Excluded: N` badge + Reset only when manual exclusions exist."""
+    def _updateExcludedDutsBadge(self) -> int:
+        """Show the `Excluded: N` badge + Reset only when manual exclusions
+        exist; return the exclusion count (the Task 13 header badge reads
+        `_dutBadgeCounts` instead — the chip stays independent)."""
         di = self.data_interface
         manual = di.getManualDutExclusions() if di is not None else {}
         count = sum(len(duts) for duts in manual.values())
@@ -1492,6 +1612,7 @@ class MyWindow(QtWidgets.QMainWindow):
         if hasExclusion:
             self.ui.excludedDuts_lbl.setText(self.tr("Excluded: %d") % count)
             self.ui.excludedDuts_lbl.setToolTip(self._buildExcludedDutsTooltip())
+        return count
 
     def _buildExcludedDutsTooltip(self, limit: int = 30) -> str:
         """List the manually excluded DUTs (capped) for the badge tooltip."""
@@ -1502,6 +1623,124 @@ class MyWindow(QtWidgets.QMainWindow):
             lines.append(self.tr("… and %d more") % remaining)
         lines.append(self.tr("These DUTs are hidden in every view. Click Reset to restore them."))
         return "\n".join(lines)
+
+    def _updateSectionCounts(self):
+        """fork(falbany) issue #69: single source of truth for the section
+        header count badges (see the design's Panel-structure table).
+
+        Task 6b (user ruling 2026-12-22): the Files, Temperatures, Sites
+        and Heads badges show the SELECTED count in the search bar's
+        "n of m" form while anything is selected and fall back to the
+        plain population total when nothing is (the Task 6 look). The
+        Tests/Wafers badge keeps the plain total — the search row owns the
+        test list's "n of m". A zero population renders as
+        `setCount(None)` so no "0" badge shows. The first section's title
+        follows the Wafer tab (the same `ui.tabControl` check `onSelect`
+        uses): its list swaps to the wafer model there, so the header
+        reads "Wafers N" instead of "Tests N"."""
+        ui = self.ui
+        if ui.tabControl.currentIndex() == tab.Wafer:
+            ui.section_tests.setTitle(self.tr("Wafers"))
+            tests = self.sim_list_wafer.rowCount()
+        else:
+            ui.section_tests.setTitle(self.tr("Tests"))
+            tests = self.sim_list.rowCount()
+        ui.section_tests.setCount(tests or None)
+        # Task 6b: selected counts for the checkbox populations — "n of m"
+        # while anything is selected, the plain total when nothing is
+        # (Task 12: Sites and Heads badge independently)
+        for section, cb_dicts in (
+            (ui.section_files, (self.file_cb_dict,)),
+            (ui.section_temps, (self.temp_cb_dict,)),
+            (ui.section_sites, (self.site_cb_dict,)),
+            (ui.section_heads, (self.head_cb_dict,)),
+        ):
+            total = sum(len(cb_dict) for cb_dict in cb_dicts)
+            selected = sum(
+                1 for cb_dict in cb_dicts for cb in cb_dict.values() if cb.isChecked()
+            )
+            if selected:
+                section.setBadge(self.tr("%d of %d") % (selected, total))
+            else:
+                section.setBadge(None)
+                section.setCount(total or None)
+
+    def _retranslateFiltersPanel(self) -> None:
+        """fork(falbany) issue #69: re-set every Filters-panel string through
+        ``tr()`` on a language change — the six sections, the two grid
+        sub-labels and the search placeholder are code-built, so
+        ``ui.retranslateUi`` never touches them. The Tests/Wafers title is
+        re-derived through the same ``ui.tabControl`` check
+        ``_updateSectionCounts`` uses (never cached — a language switch can
+        land on either tab). The badges re-render through
+        ``_updateSectionCounts()`` (the "n of m" formats) and
+        ``_syncDutSelectionWidgets()`` (the DUT pill's displayed/total
+        counts and the "Excluded: %d" label), the search count through
+        ``_updateSearchCount()``, and the Ctrl+F action's tooltip is
+        rebuilt here."""
+        ui = self.ui
+        if ui.tabControl.currentIndex() == tab.Wafer:
+            ui.section_tests.setTitle(self.tr("Wafers"))
+        else:
+            ui.section_tests.setTitle(self.tr("Tests"))
+        ui.section_files.setTitle(self.tr("Files"))
+        ui.section_temps.setTitle(self.tr("Temperatures"))
+        ui.section_sites.setTitle(self.tr("Sites"))
+        ui.section_heads.setTitle(self.tr("Heads"))
+        ui.section_dut.setTitle(self.tr("Devices"))
+        ui.supersede_lbl.setText(self.tr("SUPERSEDE"))
+        ui.result_lbl.setText(self.tr("RESULT"))
+        ui.SearchBox.setPlaceholderText(self.tr("Search tests…"))
+        # badge text formats re-render for the new language (Task 6 counts)
+        self._updateSectionCounts()
+        # Task 12 review: the DUT pill and the search count are tr()-built
+        # too — a language switch must not leave them stale
+        self._syncDutSelectionWidgets()
+        self._updateSearchCount()
+        # the Ctrl+F action is built in __init__ only (holder tests may run
+        # without it) — rebuild its tooltip for the new language
+        action = getattr(self, "_searchFocusAction", None)
+        if action is not None:
+            nativeShortcut = QtGui.QKeySequence(SEARCH_FOCUS_SHORTCUT).toString(
+                QtGui.QKeySequence.NativeText
+            )
+            action.setToolTip(f"{self.tr('Focus the test search')} ({nativeShortcut})")
+
+    def _updateSearchCount(self) -> None:
+        """fork(falbany) issue #69: the search row's live "n of m" label —
+        proxy rows vs source rows. This is the ONLY filtered count in the
+        panel (the section badges are totals). The label shows exactly while
+        the field has text; a zero-match search keeps it visible as "0 of N"
+        (the user must see why the list went blank — plan Review Focus
+        item 3), clearing the field restores the list and hides it."""
+        if not self.ui.SearchBox.text():
+            self.ui.searchCount_lbl.setVisible(False)
+            return
+        self.ui.searchCount_lbl.setText(
+            self.tr("%d of %d")
+            % (self.proxyModel_list.rowCount(), self.sim_list.rowCount())
+        )
+        self.ui.searchCount_lbl.setVisible(True)
+
+    def _focusTestSearch(self) -> None:
+        """fork(falbany) issue #69: the Ctrl+F slot (SEARCH_FOCUS_SHORTCUT).
+        Focus is never a silent no-op (plan Review Focus item 4): re-show the
+        Filters dock when it is hidden, expand the Tests section when it is
+        collapsed, then focus and select the field."""
+        dock = self.workspace.selection_dock
+        if dock.isHidden():
+            dock.show()
+            # Task 7 review: a floated dock re-shows as an inactive panel,
+            # so the setFocus() below would defer until the user activates
+            # it — raise it (and activate the window while floating) so
+            # focus lands immediately
+            dock.raise_()
+            if dock.isFloating():
+                dock.activateWindow()
+        if self.ui.section_tests.isCollapsed():
+            self.ui.section_tests.setCollapsed(False)
+        self.ui.SearchBox.setFocus()
+        self.ui.SearchBox.selectAll()
 
     def _activeDutExclusion(self, selectFiles: list[int] | None = None) -> dict | None:
         """Combined manual + supersede + result-filter + temperature exclusion
@@ -1733,6 +1972,10 @@ class MyWindow(QtWidgets.QMainWindow):
             return
         self.data_interface.refreshTemperatureResolution()
         self.refreshTemperatureCheckbox()
+        # T13 review finding 1: the rebuilt groups are all checked, so the
+        # temperature filter — and any "x of y" Devices badge it drove — is
+        # gone; re-render the badge here (onSelect is not on this path).
+        self._syncDutSelectionWidgets()
         # the DUT Summary Temperature column re-resolves (its cache reset
         # rides updateDutSummaryTable via updateTabContent on the Info tab)
         self.updateDutSummaryTable()
@@ -1759,12 +2002,18 @@ class MyWindow(QtWidgets.QMainWindow):
         # while self.tmodel_datalog.canFetchMore():
         #     self.tmodel_datalog.fetchMore()
 
-    def clearSearchBox(self):
-        self.ui.SearchBox.clear()
-
     def toggleSite(self, on=True):
         self.ui.All.setChecked(on)
         for _, cb in self.site_cb_dict.items():
+            cb.setChecked(on)
+        self.onSelect()
+
+    def toggleHeads(self, on=True):
+        """Task 12: the Heads section's own All row — a pure UI mirror of
+        ``toggleSite`` over the head checkboxes (the site -1 semantic stays
+        on the Sites row's All)."""
+        self.ui.allHeads_cb.setChecked(on)
+        for _, cb in self.head_cb_dict.items():
             cb.setChecked(on)
         self.onSelect()
 
@@ -1823,14 +2072,15 @@ class MyWindow(QtWidgets.QMainWindow):
 
         # issue #54: Correlate now behaves like Trend — the TestList
         # selects the "A" tests; only Bin still disables it
+        # fork(falbany) issue #69: the Bin rule covers the whole search row
         if currentTab in [tab.Bin]:
             self.ui.TestList.setDisabled(True)
             self.ui.SearchBox.setDisabled(True)
-            self.ui.ClearButton.setDisabled(True)
+            self.ui.searchCount_lbl.setDisabled(True)
         else:
             self.ui.TestList.setDisabled(False)
             self.ui.SearchBox.setDisabled(False)
-            self.ui.ClearButton.setDisabled(False)
+            self.ui.searchCount_lbl.setDisabled(False)
 
         self._syncDutSelectionWidgets()
         if self.data_interface:
@@ -1924,6 +2174,10 @@ class MyWindow(QtWidgets.QMainWindow):
                 matchWaferXY,
                 dutFilterKey,
             )
+        # fork(falbany): issue #69 — the section badges follow every tab and
+        # selection change (also with no database: the Wafers header swap
+        # depends on the tab, not on the data)
+        self._updateSectionCounts()
 
     def isTestFail(self, selected_string: str) -> str:
         testTuple = parseTestString(selected_string, False)
@@ -1974,6 +2228,12 @@ class MyWindow(QtWidgets.QMainWindow):
         self.updateModelContent(self.sim_list, self._sortedTestList())
         # issue #54: keep the correlation "B" picker in sync with the list
         self.refreshCorrelationCombo()
+        # fork(falbany) issue #69 (Task 7 review): a reload under an active
+        # filter (file load, live Part-ID regex change) resets sim_list — the
+        # proxy re-filters on the reset, but the n-of-m label only re-rendered
+        # from the SearchBox textChanged signal, so it kept the previous
+        # population's count until the next keystroke
+        self._updateSearchCount()
 
     def _sortedTestList(self) -> list:
         """Shared ordering for the TestList model and the correlation
@@ -2423,8 +2683,8 @@ class MyWindow(QtWidgets.QMainWindow):
         """
         testTuple: (test_num, pmr, test_name)
         For wafer: (wafer index, file id, wafer name)
-        selectFiles: file ids checked in file_selection, the stacked wafer map
-                     only aggregates these files
+        selectFiles: file ids checked in the Files section, the stacked wafer
+                     map only aggregates these files
         select_temps: fork(falbany) issue #30 — the interactive tabs pass
             the viewer's checked temperature groups to split Trend/Histo
             into (file, temp) panels; report exports leave it None (the
@@ -3062,6 +3322,9 @@ class MyWindow(QtWidgets.QMainWindow):
             self.updateDutSummaryTable()
             self.updateGDR_DTR_Table()
             self.onSelect()
+            # fork(falbany): issue #69 — after a full load the badges reflect
+            # the new populations (idempotent; onSelect refreshes them too)
+            self._updateSectionCounts()
 
     @Slot(str, bool, bool, bool)
     def updateStatus(self, new_msg, info=False, warning=False, error=False, duration=0):

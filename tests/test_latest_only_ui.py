@@ -710,27 +710,33 @@ class TestDataInterfaceLatestOnly:
 
 
 class TestQtDutSelectionUiAndFilter:
-    def test_main_window_has_dut_selection_tab_with_three_modes_and_xy_checkbox(self, qapp):
+    def test_main_window_has_dut_section_with_three_modes_and_xy_checkbox(self, qapp):
         del qapp
         win = QtWidgets.QMainWindow()
         ui = Ui_MainWindow()
         ui.setupUi(win)
 
-        tabs = ui.site_head_selection
-        tab_titles = [tabs.tabText(i) for i in range(tabs.count())]
-        assert tab_titles == ["Site Selection", "Test Head Selection", "DUT Selection"]
+        # issue #69: the site_head_selection tab widget became collapsible
+        # sections; the DUT controls live in section_dut now (Task 12: the
+        # merged section is Sites + Heads and the DUT title reads Devices)
+        assert ui.section_sites.title() == "Sites"
+        assert ui.section_heads.title() == "Heads"
+        assert ui.section_dut.title() == "Devices"
+        assert ui.section_dut.isCollapsed()
         assert ui.supersedeDefault_rb.text() == "Default"
         assert ui.supersedeDefault_rb.isChecked() is True
         assert ui.supersedeLatest_rb.text() == "Latest Only"
         assert ui.supersedeLatest_rb.isChecked() is False
-        assert ui.supersedeKeepAll_rb.text() == "Keep All (R&R)"
+        # Task 15: the label dropped "(R&R)" so the inlined trio fits the
+        # 340 px dock (the R&R explanation stays in the tooltip)
+        assert ui.supersedeKeepAll_rb.text() == "Keep All"
         assert ui.supersedeKeepAll_rb.isChecked() is False
         assert ui.matchWaferXY_cb.text() == "Match wafer dies by (X, Y)"
         assert ui.matchWaferXY_cb.isChecked() is False
         assert ui.matchWaferXY_cb.isEnabled() is False
         assert ui.matchWaferXY_cb.testAttribute(QtCore.Qt.WA_AlwaysShowToolTips) is True
-        # Every control and the DUT Selection tab header carry explanatory tooltips
-        assert tabs.tabToolTip(2)
+        # Every control and the DUT section itself carry explanatory tooltips
+        assert ui.section_dut.toolTip()
         for widget in (
             ui.supersedeDefault_rb,
             ui.supersedeLatest_rb,

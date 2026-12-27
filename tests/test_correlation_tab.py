@@ -124,18 +124,35 @@ def test_fit_line_present_when_defined(qapp):
 
 
 @pytest.fixture(scope="module")
-def corr_host(qapp):
+def corr_host(qapp, main_window_module):
     """Minimal host carrying the real generated main-window form so
     MyWindow methods run unbound — the house pattern (no test builds a
     live MyWindow; the wafer tests call genPlot on stubs the same way)."""
     import types
+
+    from PyQt5 import QtGui
 
     from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
 
     w = QtWidgets.QMainWindow()
     ui = Ui_MainWindow()
     ui.setupUi(w)
-    host = types.SimpleNamespace(ui=ui, data_interface=None, tr=lambda s, *a: s)
+    host = types.SimpleNamespace(
+        ui=ui,
+        data_interface=None,
+        tr=lambda s, *a: s,
+        # issue #69: onSelect refreshes the section badges at the end —
+        # give the holder the attributes the real _updateSectionCounts reads
+        sim_list=QtGui.QStandardItemModel(),
+        sim_list_wafer=QtGui.QStandardItemModel(),
+        file_cb_dict={},
+        temp_cb_dict={},
+        site_cb_dict={},
+        head_cb_dict={},
+    )
+    host._updateSectionCounts = types.MethodType(
+        main_window_module.MyWindow._updateSectionCounts, host
+    )
     yield host
     w.deleteLater()
 

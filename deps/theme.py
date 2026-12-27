@@ -1,10 +1,11 @@
 """Light/Dark theme selection (issue #22).
 
 fork(falbany): the application runs the Fusion style, so themes are built from
-a full ``QPalette`` plus one palette-driven application stylesheet applied
-app-wide. Every dialog inherits both. The stylesheet uses ``palette(...)``
-roles only, so a live theme switch just swaps the palette and re-polishes; no
-duplicated light/dark QSS. pyqtgraph charts keep their own white background:
+a full ``QPalette`` plus one application stylesheet applied app-wide. Every
+dialog inherits both. The stylesheet is palette()-driven except the QToolTip
+rule, which carries the active theme's literal colors: Qt 5's stylesheet
+engine cannot resolve the ``palette(tool-tip-*)`` roles (see
+``TOOLTIP_QSS_TEMPLATE``). pyqtgraph charts keep their own white background:
 nothing here touches ``pg.setConfigOptions``.
 
 ``Auto`` mode resolves the OS theme at startup and whenever the user
@@ -140,11 +141,21 @@ PRIMARY_BUTTON_QSS = (
 # (the generated files stay untouched; the fork code applies these).
 MERGE_DIALOG_QSS = TOOLBOX_TAB_QSS
 
+# fork(falbany): Qt 5.15's stylesheet engine does not support the
+# ``palette(tool-tip-base)`` / ``palette(tool-tip-text)`` roles — both
+# silently resolve to ``palette(window)``, which painted near-white text on
+# a near-white box in every tooltip (user report 2026-12-23, offscreen
+# render probe). The rule is filled in by ``build_app_stylesheet`` with the
+# ACTIVE theme's literal tooltip colors — the light theme deliberately uses
+# a dark tooltip — while every other rule stays palette()-driven.
+TOOLTIP_QSS_TEMPLATE = (
+    "QToolTip { color: %(tooltip_text)s; background-color: %(tooltip_base)s;"
+    " border: 1px solid palette(mid); border-radius: 6px; padding: 5px 8px; }"
+)
+
 APP_QSS = (
     "QWidget { selection-background-color: palette(highlight);"
     " selection-color: palette(highlighted-text); }"
-    "QToolTip { color: palette(tool-tip-text); background-color: palette(tool-tip-base);"
-    " border: 1px solid palette(mid); border-radius: 6px; padding: 5px 8px; }"
     "QPushButton { color: palette(button-text); background-color: palette(button);"
     " border: 1px solid palette(mid); border-radius: 6px; padding: 4px 12px; }"
     "QPushButton:hover { background-color: palette(midlight); }"
@@ -303,9 +314,17 @@ def build_dark_palette() -> QtGui.QPalette:
     )
 
 
-def build_app_stylesheet() -> str:
-    """The palette-driven application stylesheet (works in both themes)."""
-    return APP_QSS
+def build_app_stylesheet(mode: str = "Light") -> str:
+    """The application stylesheet for ``mode``: palette-driven rules plus
+    the active theme's literal tooltip colors (Qt 5 stylesheets cannot
+    resolve the tool-tip palette roles — see ``TOOLTIP_QSS_TEMPLATE``)."""
+    if mode == "Dark":
+        tooltip_qss = TOOLTIP_QSS_TEMPLATE % {
+            "tooltip_text": DARK_TOOLTIP_TEXT, "tooltip_base": DARK_TOOLTIP_BASE}
+    else:  # "Light", or a corrupt value — same fallback as ``apply_theme``
+        tooltip_qss = TOOLTIP_QSS_TEMPLATE % {
+            "tooltip_text": LIGHT_TOOLTIP_TEXT, "tooltip_base": LIGHT_TOOLTIP_BASE}
+    return tooltip_qss + APP_QSS
 
 
 def _refresh_stylesheet_widgets(app) -> None:
@@ -336,7 +355,7 @@ def apply_theme(app, mode: str) -> None:
         app.setPalette(build_dark_palette())
     else:
         app.setPalette(build_light_palette())
-    qss = build_app_stylesheet()
+    qss = build_app_stylesheet(mode)
     if app.styleSheet() == qss:
         # force Qt to re-polish every widget against the new palette
         app.setStyleSheet("")

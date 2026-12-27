@@ -611,7 +611,7 @@ class TestTemperatureScopedLatestOnly:
 # Offscreen Qt UI pieces
 # ---------------------------------------------------------------------------
 
-from PyQt5 import QtCore, QtSql, QtWidgets
+from PyQt5 import QtCore, QtGui, QtSql, QtWidgets
 
 from deps.customizedQtClass import ColorSqlQueryModel, DutSortFilter, DutTableColIndex
 from deps.SharedSrc import DUT_SUMMARY_QUERY, getSetting
@@ -890,7 +890,7 @@ class TestSplitChartRendering:
         assert lchart.view_list[0].dutIndexMap is None
 
 
-class TestTemperatureSelectionGroupBox:
+class TestTemperatureSelectionSection:
     def _holder(self, main_window_module, di):
         """A minimal stand-in carrying exactly the attributes
         refreshTemperatureCheckbox / getCheckedTemperatures /
@@ -910,6 +910,13 @@ class TestTemperatureSelectionGroupBox:
             tr=lambda s: s,
             data_interface=di,
             temp_cb_dict={},
+            # issue #69: refreshTemperatureCheckbox refreshes the section
+            # badges — give the holder what _updateSectionCounts reads
+            sim_list=QtGui.QStandardItemModel(),
+            sim_list_wafer=QtGui.QStandardItemModel(),
+            file_cb_dict={},
+            site_cb_dict={},
+            head_cb_dict={},
             CHECKBOX_PER_ROW=main_window_module.MyWindow.CHECKBOX_PER_ROW,
             temperature_selection=None,
             gridLayout_temp_select=None,
@@ -920,18 +927,28 @@ class TestTemperatureSelectionGroupBox:
         # -> getCheckedTemperatures) resolve through the holder
         import types as _types
 
-        for name in ("refreshTemperatureCheckbox", "getCheckedTemperatures", "_hasTemperatureFilter"):
+        for name in (
+            "refreshTemperatureCheckbox",
+            "getCheckedTemperatures",
+            "_hasTemperatureFilter",
+            "_updateSectionCounts",
+        ):
             setattr(holder, name, _types.MethodType(getattr(main_window_module.MyWindow, name), holder))
         return holder
 
-    def test_group_box_inserted_under_file_selection_hidden_without_split(self, qapp, main_window_module):
+    def test_section_ordered_after_files_hidden_without_split(self, qapp, main_window_module):
         from unittest.mock import MagicMock
 
         di = MagicMock()
         di.getTemperatureGroups.return_value = []
         holder = self._holder(main_window_module, di)
         splitter = holder.ui.Selection_splitter
-        assert splitter.indexOf(holder.temperature_selection) == splitter.indexOf(holder.ui.file_selection) + 1
+        # issue #69: the Temperatures section is built (empty) by the UI file
+        # between Files and Sites (Files → Sites → Heads since Task 12) —
+        # nothing is inserted at runtime
+        assert splitter.indexOf(holder.temperature_selection) == splitter.indexOf(
+            holder.ui.section_files
+        ) + 1
         main_window_module.MyWindow.refreshTemperatureCheckbox(holder)
         # <= 1 group -> hidden, no checkboxes
         assert not holder.temperature_selection.isVisibleTo(splitter)
@@ -964,11 +981,13 @@ class TestTemperatureSelectionGroupBox:
         assert main_window_module.MyWindow._hasTemperatureFilter(holder) is True
         holder.ui.Selection_splitter.deleteLater()
 
-    def test_group_box_height_hugs_content_no_dead_space(self, qapp, main_window_module):
-        # fork(falbany): issue #22 — the group box used to be forced to an
+    def test_section_height_hugs_content_no_dead_space(self, qapp, main_window_module):
+        # fork(falbany): issue #22 — the old group box was forced to an
         # over-estimated height (50 + rows*(checkbox+7)), which left a dead
         # band below the checkboxes. It must instead hug its natural content
-        # height (title + grid + margins).
+        # height; since issue #69 no explicit height is set at all — the
+        # CollapsibleSection's content sizes naturally (a collapsed section
+        # shows only the header).
         from unittest.mock import MagicMock
 
         di = MagicMock()
@@ -982,15 +1001,16 @@ class TestTemperatureSelectionGroupBox:
         nrow = (len(groups) - 1) // holder.CHECKBOX_PER_ROW + 1
         old_formula = 50 + (last_cb.sizeHint().height() + 7) * nrow
         # the natural height sits clearly below the old over-estimate (i.e.
-        # the old formula left dead space), and the forced height is exactly
-        # that natural height — not the hand-rolled estimate
+        # the old formula left dead space), and no maximum height is locked
+        # onto the section anymore
         assert g.sizeHint().height() < old_formula
-        assert g.maximumHeight() == g.sizeHint().height()
+        assert g.maximumHeight() == 16777215
         holder.ui.Selection_splitter.deleteLater()
 
-    def test_group_box_content_margins_match_file_selection(self, qapp, main_window_module):
-        # the checkboxes used to sit flush against the group box border
-        # because the dynamic layout forced zero contents margins
+    def test_section_content_margins_match_file_selection(self, qapp, main_window_module):
+        # Task 10 (user ruling 2026-12-22): the card wrapper is the ONLY
+        # inset — the content layouts are flush (no double padding against
+        # the card), and the card carries the palette-role QSS surface
         from unittest.mock import MagicMock
 
         di = MagicMock()
@@ -999,13 +1019,18 @@ class TestTemperatureSelectionGroupBox:
         di.getTemperatureGroupCounts.return_value = {g: 1 for g in groups}
         holder = self._holder(main_window_module, di)
         main_window_module.MyWindow.refreshTemperatureCheckbox(holder)
-        margins = holder.verticalLayout_temp.contentsMargins()
+        margins = holder.ui.verticalLayout_temp.contentsMargins()
         reference = holder.ui.verticalLayout_19.contentsMargins()
-        assert margins == reference
-        assert margins.left() > 0
-        assert margins.top() > 0
-        assert margins.right() > 0
-        assert margins.bottom() > 0
+        assert margins == reference == QtCore.QMargins(0, 0, 0, 0)
+        # the checkboxes do not sit flush against the section edges: the
+        # card wrapper around the content owns the padding now
+        from deps.CollapsibleSection import CARD_PADDING_PX
+
+        card = holder.ui.section_temps.content().parentWidget()
+        assert card.objectName() == "section_card"
+        card_margins = card.layout().contentsMargins()
+        assert card_margins.left() == card_margins.right() == CARD_PADDING_PX
+        assert "palette(base)" in card.styleSheet()
         holder.ui.Selection_splitter.deleteLater()
 
 

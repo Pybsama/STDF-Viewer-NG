@@ -13,6 +13,7 @@
 
 import datetime
 import io
+import json
 import logging
 import math
 import os
@@ -120,14 +121,47 @@ class ColorSettingConfig(BaseModel):
 
 
 class WorkspaceConfig(BaseModel):
-    # fork(falbany): NG#1 — dock workspace layout state
+    # fork(falbany): NG#1 — dock workspace layout state; issue #69 adds the
+    # Filters sidebar's splitter sizes and per-section collapse states
     layout_state: str = Field("", alias="Layout State")
+    selection_splitter_sizes: str = Field("", alias="Selection Splitter Sizes")
+    section_states: str = Field("", alias="Section States")
 
     @field_validator("layout_state", mode="before")
     @classmethod
     def validate_layout_state(cls, v):
         # a corrupt or hand-edited config must not break startup
         return v if isinstance(v, str) else ""
+
+    @field_validator("selection_splitter_sizes", mode="before")
+    @classmethod
+    def validate_splitter_sizes(cls, v):
+        """A corrupt or hand-edited config must not break startup."""
+        # fork(falbany): issue #69 — tolerant like layout_state, plus a JSON
+        # shape check: a corrupt or hand-edited value falls back to "" so the
+        # defaults apply instead of failing to decode at restore time
+        if isinstance(v, str):
+            try:
+                decoded = json.loads(v)
+            except ValueError:
+                return ""
+            if isinstance(decoded, list):
+                return v
+        return ""
+
+    @field_validator("section_states", mode="before")
+    @classmethod
+    def validate_section_states(cls, v):
+        """A corrupt or hand-edited config must not break startup."""
+        # fork(falbany): issue #69 — see validate_splitter_sizes
+        if isinstance(v, str):
+            try:
+                decoded = json.loads(v)
+            except ValueError:
+                return ""
+            if isinstance(decoded, dict):
+                return v
+        return ""
 
 
 class GeneralConfig(BaseModel):
