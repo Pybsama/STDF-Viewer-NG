@@ -325,6 +325,13 @@ Task 12 (user rulings, 2026-12-23):
   elsewhere (the Excluded label, stats columns) is unchanged.
 - The splitter carries seven children since the split (six sections + the
   Task 10 stretch sink); `DEFAULT_COLLAPSED` keys follow.
+- **SITES / HEADS captions removed** — **update 2026-12-27 (Task 16, user
+  directive)**: post-split each section's title already carries the identity, so the
+  small-caps `SITES` / `HEADS` sub-labels inside `section_sites` / `section_heads`
+  are gone — each section's content is now its All/check/cancel row + grid, flush
+  under the card top. The Devices section keeps its `SUPERSEDE` / `RESULT` captions
+  (it genuinely has two groups); the shared small-caps caption font lives on for
+  them.
 
 ## What's left to the builder
 

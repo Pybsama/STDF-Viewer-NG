@@ -159,25 +159,27 @@ class TestSelectionPanelStructure:
     def test_sites_content_membership(self, panel):
         window, ui = panel
         section = ui.section_sites
+        # Task 16 (user directive): the SITES caption is gone — the section
+        # title carries the identity, so the grid sits flush under the card
+        # top
         for obj in (
             ui.All,
             ui.checkAll,
             ui.cancelAll,
             ui.gridLayout_site_select,
             ui.scrollArea_site_selection,
-            ui.sites_lbl,
         ):
             assert _has_ancestor(obj, section), obj
 
     def test_heads_content_membership(self, panel):
         """Task 12 (user ruling): the merged "Sites & Heads" section is two
-        independent collapsibles — the head grid, its caption and its own
-        All row live under ``section_heads``, and every merged-shape
-        attribute is gone."""
+        independent collapsibles — the head grid and its own All row live
+        under ``section_heads``, and every merged-shape attribute is gone
+        (Task 16 also removed the redundant SITES/HEADS captions — the
+        section titles carry the identity)."""
         window, ui = panel
         section = ui.section_heads
         for obj in (
-            ui.heads_lbl,
             ui.gridLayout_head_select,
             ui.allHeads_cb,
             ui.checkAllHeads,
@@ -187,6 +189,9 @@ class TestSelectionPanelStructure:
         assert not hasattr(ui, "section_sites_heads")
         assert not hasattr(ui, "sites_heads_contents")
         assert not hasattr(ui, "sites_heads_line")
+        # Task 16: the small-caps captions never came back
+        assert not hasattr(ui, "sites_lbl")
+        assert not hasattr(ui, "heads_lbl")
 
     def test_dut_content_membership(self, panel):
         window, ui = panel
@@ -951,7 +956,7 @@ class TestSearchRow:
 
 class TestRetranslate:
     """Task 8 — the language-change path retranslates every Filters-panel
-    string (issue #69). The sections, the four grid sub-labels and the
+    string (issue #69). The sections, the two grid sub-labels and the
     search row are code-built, so ``ui.retranslateUi`` never touches them;
     the real ``_retranslateFiltersPanel`` runs against the shared holder."""
 
@@ -977,8 +982,9 @@ class TestRetranslate:
         assert ui.section_tests.title().startswith("T:")
         for name, _ in SECTIONS[1:]:
             assert getattr(ui, name).title().startswith("T:")
-        # the SITES/HEADS/SUPERSEDE/RESULT grid sub-labels
-        for name in ("sites_lbl", "heads_lbl", "supersede_lbl", "result_lbl"):
+        # the SUPERSEDE/RESULT grid sub-labels (Task 16 removed the
+        # redundant SITES/HEADS ones)
+        for name in ("supersede_lbl", "result_lbl"):
             assert getattr(ui, name).text().startswith("T:"), name
         # the search placeholder (the SearchBox is code-built too)
         assert ui.SearchBox.placeholderText().startswith("T:")

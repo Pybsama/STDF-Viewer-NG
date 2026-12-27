@@ -1667,7 +1667,7 @@ class MyWindow(QtWidgets.QMainWindow):
 
     def _retranslateFiltersPanel(self) -> None:
         """fork(falbany) issue #69: re-set every Filters-panel string through
-        ``tr()`` on a language change — the six sections, the four grid
+        ``tr()`` on a language change — the six sections, the two grid
         sub-labels and the search placeholder are code-built, so
         ``ui.retranslateUi`` never touches them. The Tests/Wafers title is
         re-derived through the same ``ui.tabControl`` check
@@ -1688,8 +1688,6 @@ class MyWindow(QtWidgets.QMainWindow):
         ui.section_sites.setTitle(self.tr("Sites"))
         ui.section_heads.setTitle(self.tr("Heads"))
         ui.section_dut.setTitle(self.tr("Devices"))
-        ui.sites_lbl.setText(self.tr("SITES"))
-        ui.heads_lbl.setText(self.tr("HEADS"))
         ui.supersede_lbl.setText(self.tr("SUPERSEDE"))
         ui.result_lbl.setText(self.tr("RESULT"))
         ui.SearchBox.setPlaceholderText(self.tr("Search tests…"))

@@ -737,6 +737,41 @@ two docs.
 
 ---
 
+### Task 16: Drop the redundant SITES/HEADS captions (user directive 2026-12-27, post-plan addition)
+
+**Files:** `deps/ui/stdfViewer_MainWindows.py`, `STDF-Viewer.py`, spec +
+plan docs; tests `tests/test_selection_panel.py`.
+
+**User directive 2026-12-27:** for the "Sites" and "Heads" sections there
+is no need to display the "SITES" and "HEADS" categories inside — since
+the Task 12 split each section's TITLE already carries the identity, so
+the inner small-caps captions are redundant. The Devices section's
+`SUPERSEDE`/`RESULT` captions STAY (that section genuinely has two
+groups).
+
+**Work (TDD):** update the pinning tests FIRST — the Sites/Heads
+membership tests drop `ui.sites_lbl` / `ui.heads_lbl` from the ancestor
+lists and the heads test's absence block grows `not hasattr` asserts for
+both; the retranslate test's sub-label tuple keeps only
+`supersede_lbl`/`result_lbl` ("four grid sub-labels" → "two" in both
+docstrings). Then remove the widgets: construction + `addWidget` +
+`setText("SITES"/"HEADS")` lines in the UI file (the shared
+`sub_label_font` local STAYS — the DUT captions still use it) and the two
+`ui.sites_lbl.setText(...)` / `ui.heads_lbl.setText(...)` retranslate
+lines. Layout after: each section's content = its All row + grid, flush
+under the card top; nothing else moves.
+
+**Gates:** full suite 1468 (no delta — this is removal), ruff `deps
+STDF-Viewer.py tests`, pylint on STDF-Viewer.py +
+deps/ui/stdfViewer_MainWindows.py diffed against the 2770bc1 baseline
+blobs (zero NEW rule findings).
+
+**Commit:** `style(ui): drop the redundant SITES/HEADS captions (issue #69)` —
+STDF-Viewer.py, deps/ui/stdfViewer_MainWindows.py,
+tests/test_selection_panel.py, spec + plan docs. Nothing else.
+
+---
+
 ## Out of scope (do not pick up while executing)
 
 - zh_CN translations for the new strings (`.qm` regeneration is a separate task),

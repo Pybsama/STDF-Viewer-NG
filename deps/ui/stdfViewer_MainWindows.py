@@ -253,28 +253,26 @@ class Ui_MainWindow:
         self.section_temps.setContent(self.temp_section_contents)
         self.section_temps.setCollapsed(True)
         self.section_temps.hide()
-        # --- Sites section: the SITES caption, the All/check/cancel row and
-        # the site grid in its scroll area (issue #69; Task 12 user ruling
-        # 2026-12-23 split the merged Sites & Heads section in two) ----------
+        # --- Sites section: the All/check/cancel row and the site grid in
+        # its scroll area (issue #69; Task 12 user ruling 2026-12-23 split
+        # the merged Sites & Heads section in two; Task 16 user directive
+        # 2026-12-27 dropped the redundant SITES caption — the section
+        # title carries the identity) ---------------------------------------
         self.sites_contents = QtWidgets.QWidget(self.section_sites)
         self.sites_contents.setObjectName("sites_contents")
         self.verticalLayout_sites = QtWidgets.QVBoxLayout(self.sites_contents)
         self.verticalLayout_sites.setObjectName("verticalLayout_sites")
         # Task 10: the section's card wrapper owns the padding
         self.verticalLayout_sites.setContentsMargins(0, 0, 0, 0)
-        self.sites_lbl = QtWidgets.QLabel(self.sites_contents)
-        # fork(falbany): issue #69 — small-caps sub-labels; palette(...) so a
-        # live theme switch re-resolves them (same approach as the section
-        # badges in deps/CollapsibleSection.py)
+        # fork(falbany): issue #69 — small-caps caption font for the DUT
+        # grid's SUPERSEDE/RESULT captions (the SITES/HEADS captions that
+        # shared it were removed in Task 16); palette(...) so a live theme
+        # switch re-resolves them (same approach as the section badges in
+        # deps/CollapsibleSection.py)
         sub_label_font = QtGui.QFont()
         sub_label_font.setPixelSize(10)
         sub_label_font.setWeight(QtGui.QFont.DemiBold)
         sub_label_font.setLetterSpacing(QtGui.QFont.AbsoluteSpacing, 1.0)
-        self.sites_lbl.setFont(sub_label_font)
-        self.sites_lbl.setStyleSheet("QLabel { color: palette(mid); }")
-        self.sites_lbl.setObjectName("sites_lbl")
-        self.sites_lbl.setText("SITES")
-        self.verticalLayout_sites.addWidget(self.sites_lbl)
         self.scrollArea_site_selection = QtWidgets.QScrollArea(self.sites_contents)
         sizePolicy = QtWidgets.QSizePolicy(
             QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.MinimumExpanding
@@ -361,21 +359,16 @@ class Ui_MainWindow:
         self.verticalLayout_sites.addWidget(self.scrollArea_site_selection)
         self.section_sites.setContent(self.sites_contents)
         self.section_sites.setCollapsed(True)
-        # --- Heads section: the HEADS caption, its own All/check/cancel row
-        # (Task 12 — pure UI selection over the head checkboxes; the site
-        # -1 semantic stays on the Sites row) and the head grid --------------
+        # --- Heads section: its own All/check/cancel row (Task 12 — pure
+        # UI selection over the head checkboxes; the site -1 semantic stays
+        # on the Sites row) and the head grid (Task 16 dropped the redundant
+        # HEADS caption — the section title carries the identity) -----------
         self.heads_contents = QtWidgets.QWidget(self.section_heads)
         self.heads_contents.setObjectName("heads_contents")
         self.verticalLayout_heads = QtWidgets.QVBoxLayout(self.heads_contents)
         self.verticalLayout_heads.setObjectName("verticalLayout_heads")
         # Task 10: the section's card wrapper owns the padding
         self.verticalLayout_heads.setContentsMargins(0, 0, 0, 0)
-        self.heads_lbl = QtWidgets.QLabel(self.heads_contents)
-        self.heads_lbl.setFont(sub_label_font)
-        self.heads_lbl.setStyleSheet("QLabel { color: palette(mid); }")
-        self.heads_lbl.setObjectName("heads_lbl")
-        self.heads_lbl.setText("HEADS")
-        self.verticalLayout_heads.addWidget(self.heads_lbl)
         self.horizontalLayout_head_ctrl = QtWidgets.QHBoxLayout()
         self.horizontalLayout_head_ctrl.setObjectName("horizontalLayout_head_ctrl")
         self.gridLayout_head_ctrl = QtWidgets.QGridLayout()
