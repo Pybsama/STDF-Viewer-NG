@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The report exporter and converter now accept a filename such as
   `report.xlsx` when the current directory is writable (#35). (docs(release): add the Correlation tab to the changelog)
 - Stacked wafer maps now render all dies in green when no dies failed (#30).
+- Clearing the Cpk threshold or histogram bin count in Settings now keeps the
+  previous value while applying other valid edits. The threshold respects the
+  decimal separator used by the input field (#34).
 
 ## [4.2.0] - 2026-12-19
 
