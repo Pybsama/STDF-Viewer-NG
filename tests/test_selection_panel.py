@@ -731,8 +731,10 @@ class TestSectionCounts:
         """Task 12 — each section's All row drives its own population only.
         The Sites row keeps the legacy semantic: All checked ⇒ site -1
         joins ``getCheckedSites()`` (the data filter reads that value);
-        the Heads row is pure UI — it flips every head checkbox and the
-        -1 contract stays untouched."""
+        the Heads row has no -1 analog — Task 15 wires ``allHeads_cb`` to
+        ``toggleHeads`` with clicked's new-state bool so the All row flips
+        every head checkbox itself (``getCheckedHeads()`` reads only
+        those)."""
         mod = main_window_module
         ui = holder.ui
         holder.site_cb_dict = {site: QtWidgets.QCheckBox(holder._win) for site in (0, 1)}
@@ -759,14 +761,46 @@ class TestSectionCounts:
         mod.MyWindow.toggleHeads(holder, on=True)
         assert mod.MyWindow.getCheckedSites(holder) == [-1, 0, 1]
         assert mod.MyWindow.getCheckedHeads(holder) == [0, 1]
-        # test-side mirrors of the production wiring (clicked's bool
-        # must be swallowed, not passed into toggleHeads' ``on``)
-        ui.checkAllHeads.clicked.connect(lambda: mod.MyWindow.toggleHeads(holder, True))
-        ui.cancelAllHeads.clicked.connect(lambda: mod.MyWindow.toggleHeads(holder, False))
+        # the HEADS wiring itself: the holder never runs ``__init__``, so
+        # install the real ``connectCheckbox`` (production lambdas, not
+        # test-side mirrors) — the ✓/✕ buttons pin ``on`` inside their
+        # lambdas, while ``allHeads_cb`` PASSES clicked's bool (the new
+        # checked state) into ``toggleHeads`` so All Heads drives the head
+        # checkboxes instead of firing a bare ``onSelect`` into an empty
+        # checkbox set (the pre-fix no-op: the views showed nothing). The
+        # connect targets become partials: PyQt5 rejects a MethodType bound
+        # over a SimpleNamespace as a slot (the fixture's connect pattern).
+        holder.onSelect = partial(mod.MyWindow.onSelect, holder)
+        holder.onResetExcludedDuts = partial(mod.MyWindow.onResetExcludedDuts, holder)
+        mod.MyWindow.connectCheckbox(holder)
         ui.cancelAllHeads.click()
         assert mod.MyWindow.getCheckedHeads(holder) == []
         ui.checkAllHeads.click()
         assert mod.MyWindow.getCheckedHeads(holder) == [0, 1]
+        # clicking All Heads itself: every head checkbox flips (kept
+        # consistent the way ``toggleSite`` keeps All ⇔ sites) and the
+        # Heads badge shows the selected count
+        mod.MyWindow.toggleHeads(holder, on=False)
+        assert mod.MyWindow.getCheckedHeads(holder) == []
+        assert not ui.allHeads_cb.isChecked()
+        ui.allHeads_cb.click()
+        assert ui.allHeads_cb.isChecked()
+        assert all(cb.isChecked() for cb in holder.head_cb_dict.values())
+        assert mod.MyWindow.getCheckedHeads(holder) == [0, 1]
+        holder._updateSectionCounts()
+        heads_badge = _badge(ui.section_heads)
+        assert heads_badge.text() == "2 of 2"
+        assert heads_badge.isVisibleTo(ui.section_heads)
+        # clicking it again clears every head; the "n of m" pill is gone
+        # and the badge falls back to the plain total (the Task 6b
+        # zero-selected rule)
+        ui.allHeads_cb.click()
+        assert not ui.allHeads_cb.isChecked()
+        assert not any(cb.isChecked() for cb in holder.head_cb_dict.values())
+        assert mod.MyWindow.getCheckedHeads(holder) == []
+        holder._updateSectionCounts()
+        assert heads_badge.text() == "2"
+        assert heads_badge.isVisibleTo(ui.section_heads)
 
 
 class TestSearchRow:

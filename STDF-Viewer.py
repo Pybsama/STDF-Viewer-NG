@@ -1159,10 +1159,15 @@ class MyWindow(QtWidgets.QMainWindow):
         if id(self.ui.cancelAll) not in self._connectedCbs:
             self.ui.cancelAll.clicked.connect(lambda: self.toggleSite(False))
             self._connectedCbs.add(id(self.ui.cancelAll))
-        # Task 12: the Heads section's own All row (pure UI — the site -1
-        # semantic stays on the Sites row above)
+        # Task 12: the Heads section's own All row (the site -1 semantic
+        # stays on the Sites row above). Task 15 (issue #69): All Heads
+        # DRIVES the head checkboxes — clicked delivers the NEW checked
+        # state and toggleHeads flips every head checkbox and re-runs
+        # onSelect; getCheckedHeads() reads only those checkboxes, so the
+        # old bare onSelect left the views empty whenever All Heads was the
+        # only thing checked.
         if id(self.ui.allHeads_cb) not in self._connectedCbs:
-            self.ui.allHeads_cb.clicked.connect(self.onSelect)
+            self.ui.allHeads_cb.clicked.connect(lambda checked: self.toggleHeads(on=checked))
             self._connectedCbs.add(id(self.ui.allHeads_cb))
         if id(self.ui.checkAllHeads) not in self._connectedCbs:
             self.ui.checkAllHeads.clicked.connect(lambda: self.toggleHeads(True))
