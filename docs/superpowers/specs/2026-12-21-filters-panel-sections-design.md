@@ -130,7 +130,13 @@ My calls (vetoable, marked in the plan):
     inter-section gap); the card padding is the ONLY inset — the page/content
     layouts (FT/CP pages, Files, Temperatures, Sites & Heads, DUT) drop their old
     10 px / style-default margins to 0, collapsing the screenshots' ~30 px stacked
-    insets to a single 9 px card edge-to-content inset.
+    insets to a single 9 px card edge-to-content inset. — **update 2026-12-23
+    (Task 14, user directive)**: LEFT only, the dock's `Selection_splitter` carries
+    an 8 px left contents margin (`FILTERS_DOCK_LEFT_MARGIN_PX`, deps/workspace.py,
+    applied in `Workspace.__init__`) so the dock's content sits off the window edge
+    by the measured right-side dock→tab gap (6 px main-window dock-area spacing +
+    2 px QTabWidget pane inset = 8 px to the tab page content); the vertical
+    stacking is untouched.
 - **Temperatures becomes its own fifth collapsible section** between Files and
   Sites & Heads (it is a runtime-built `QGroupBox` pinned to `Selection_splitter`
   today). Visibility rule preserved: hidden until ≥ 2 temperature groups; when it

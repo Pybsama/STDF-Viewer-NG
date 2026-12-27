@@ -28,6 +28,7 @@ from deps.ui.stdfViewer_MainWindows import (
     Ui_MainWindow,
 )
 from deps.workspace import (
+    FILTERS_DOCK_LEFT_MARGIN_PX,
     FILTERS_SHORTCUT,
     RESET_LAYOUT_SHORTCUT,
     SELECTION_DOCK_OBJECT_NAME,
@@ -706,6 +707,26 @@ class TestFiltersDesignPolish:
             ui.verticalLayout_dut_contents,
         ):
             assert layout.contentsMargins() == QtCore.QMargins(0, 0, 0, 0)
+
+    def test_filters_dock_content_keeps_a_left_margin(self, workspace_window):
+        """Task 14 (user directive 2026-12-23, screenshot): the dock's
+        content sits ``FILTERS_DOCK_LEFT_MARGIN_PX`` off the window's LEFT
+        edge — the mirror of the measured right-side dock->tab gap (the
+        measurement is recorded on the constant in deps/workspace.py).
+        LEFT only: top/right/bottom stay 0, so the vertical stacking pins
+        (the y positions and the sum(sizes) height math the other tests
+        here hold) are untouched."""
+        _, ui, _ = workspace_window
+        splitter = ui.Selection_splitter
+        margins = splitter.contentsMargins()
+        assert margins.left() == FILTERS_DOCK_LEFT_MARGIN_PX > 0
+        assert (margins.top(), margins.right(), margins.bottom()) == (0, 0, 0)
+        # visual structure: every visible splitter child sinks in from the
+        # dock's left edge (the Tests card sat flush at 0 before the margin)
+        for index in range(splitter.count()):
+            child = splitter.widget(index)
+            if child is not None and not child.isHidden():
+                assert child.x() == FILTERS_DOCK_LEFT_MARGIN_PX, index
 
     def test_all_collapsed_slack_sits_below_the_last_section(
         self, workspace_window, qapp

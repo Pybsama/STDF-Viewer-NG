@@ -43,6 +43,17 @@ RESET_LAYOUT_SHORTCUT = "Ctrl+Shift+R"
 # dead band (the screenshot-2 slots) that must self-heal.
 RESTORE_COLLAPSED_SLACK_PX = 8
 
+# Task 14 (user directive 2026-12-23, screenshot): the Filters dock's
+# content sits this far off the window's LEFT edge, mirroring the
+# right-side gap between the dock and the chart tab panel. Measured
+# offscreen at the default 340 px dock: the dock edge reaches the tab
+# panel's page content after 6 px of main-window dock-area spacing plus
+# the 2 px QTabWidget pane inset (the 1 px palette(mid) frame plus the
+# frame-to-page inset) — an 8 px run, stable across 300-400 px docks,
+# 1200-1920 px windows and the Fusion style. LEFT only: the right side
+# already has its gap.
+FILTERS_DOCK_LEFT_MARGIN_PX = 8
+
 DEFAULT_COLLAPSED: dict[str, bool] = {
     # fork(falbany): issue #69 — keyed by section objectName (also the
     # persistence key); only the Tests section starts expanded. The dock
@@ -191,6 +202,14 @@ class Workspace:
         # The dock title bar already names the panel; showing the group box
         # title too would repeat "Test Statistics" immediately below it.
         ui.groupBox_stats.setTitle("")
+
+        # Task 14 (user directive 2026-12-23): the dock's content keeps a
+        # LEFT margin off the window edge — the mirror of the right-side
+        # dock->tab gap (measurement recorded on the constant). Vertical
+        # stacking is untouched: QSplitter lays its children inside
+        # contentsRect, so the y positions and the sum(sizes) height math
+        # stay as pinned and the dock grows the margin wider.
+        ui.Selection_splitter.setContentsMargins(FILTERS_DOCK_LEFT_MARGIN_PX, 0, 0, 0)
 
         # fork(falbany): issue #69 — the stock title bar stays: a custom
         # grip strip was tried (issue #69, discarded 2026-12-22 after live
