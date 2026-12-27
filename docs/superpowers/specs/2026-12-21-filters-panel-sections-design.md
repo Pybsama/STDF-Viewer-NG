@@ -120,6 +120,17 @@ My calls (vetoable, marked in the plan):
     spare; the layout's honest minimum width keeps the dock from being dragged into
     clip territory for every other row. The temperatures grid gets the same
     left-aligned trailing-spacer treatment (it used to spread edge to edge).
+    — **update 2026-12-27 (Task 15, user directive)**: each radio TRIO sits
+    on ONE row again (the wrap had split Default | Latest Only from
+    Keep All (R&R) and All | Pass Only from Fail Only); re-measured offscreen
+    at the 340 px default and the 300 px narrow budget, the inlined rows hold
+    the default width at full hint size only after the pre-authorized
+    `supersedeKeepAll_rb` shortening "Keep All (R&R)" → "Keep All" (the
+    R&R/GRR explanation stays in its tooltip; the measured result trio fits
+    both budgets at 275 px so "Pass Only"/"Fail Only" kept their labels). At
+    300 px the supersede trio joins the pre-existing Match-row exception
+    (squeezed, right edges inside the content) and the layout's ~338 px
+    honest minimum keeps live drags above clip territory.
   - **Card surface**: each section's content is wrapped in a card — `palette(base)`
     fill, 1 px `palette(mid)` border, 8 px radius — via palette-role QSS on a
     wrapper (`QWidget#section_card` ID selector so the rule never cascades into the
@@ -302,6 +313,12 @@ Task 12 (user rulings, 2026-12-23):
   `allHeads_cb` / `checkAllHeads` / `cancelAllHeads`, a `toggleHeads` mirror
   of `toggleSite`). A pre-split config's states, saved under the merged
   `section_sites_heads` key, map onto BOTH new sections at restore.
+  — **update 2026-12-27 (Task 15, issue #69 fix)**: "pure UI" never meant
+  "no-op" — the Heads All row DRIVES the head checkboxes:
+  `allHeads_cb.clicked` feeds its NEW checked state into `toggleHeads`,
+  which flips every head checkbox and re-runs onSelect
+  (`getCheckedHeads()` still reads only those checkboxes — there is no
+  `-1` analog for heads; the site `-1` semantic stays on the Sites All).
 - The **DUT section's title reads "Devices"** (coherence with the other
   sections). Its objectName stays `section_dut` — the persistence key — so
   pre-rename configs restore without migration. Domain "DUT" terminology

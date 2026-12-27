@@ -691,6 +691,52 @@ other sections': `setBadge(tr("x of y"))` while a gap exists, else
 
 ---
 
+### Task 15: Heads All-row fix + Devices radio trios inlined (user directives 2026-12-27, post-plan addition)
+
+**Files:** `STDF-Viewer.py`, `deps/ui/stdfViewer_MainWindows.py`, spec +
+plan docs; tests `tests/test_selection_panel.py`.
+
+**User directives 2026-12-27:**
+
+1. Checking only "All Heads" displayed nothing: the checkbox fired a bare
+   `onSelect` while `getCheckedHeads()` reads ONLY the individual head
+   checkboxes (Sites is immune — its All carries the semantic site `-1`).
+   All Heads must DRIVE the checkboxes: `allHeads_cb.clicked` feeds its
+   new checked state into `toggleHeads` (which flips every head checkbox
+   and re-runs onSelect); `getCheckedHeads()` keeps reading the
+   checkboxes only.
+2. Each Devices radio TRIO returns to ONE row (SUPERSEDE: Default |
+   Latest Only | Keep All…; RESULT: All | Pass Only | Fail Only). The
+   caption rows, the Match-wafer row, the Excluded row and the
+   Exclude-Aborted row keep their own rows. Shorten radio labels ONLY
+   where the Task 10 offscreen measurement (340 px default / 300 px
+   narrow) demands, in preference order: "Keep All (R&R)" → "Keep All"
+   (tooltip keeps the R&R/GRR text), then "Pass Only"/"Fail Only" →
+   "Pass"/"Fail". Radios keep objectNames, `resultModeGroup` exclusivity
+   and issue #210 semantics. Renamed tr() strings fall back to English
+   in zh until .qm regeneration (out of scope, per the plan's standing
+   note).
+
+**Tests:** `test_all_rows_drive_each_population_independently` drives the
+REAL `connectCheckbox` wiring (not test-side mirrors) so the All-click
+pin is red against the old no-op connect; `DUT_ROWS` 7 → 5 row names;
+`TestDutGridGroups` re-pins the inlined grid (captions lead, trios in one
+row, all controls visible, nothing clips at 340/300).
+
+**Gates:** focused suites for the touched files green; before the second
+commit the full suite, ruff `deps STDF-Viewer.py tests`, and pylint on
+the touched .py files diffed against the 0039de0 baseline blobs (zero NEW
+rule findings).
+
+**Commits (in order):**
+`fix(ui): all-heads toggle drives the head checkboxes (issue #69)` —
+STDF-Viewer.py + tests/test_selection_panel.py only; then
+`style(ui): inline the Devices radio trios (issue #69)` —
+deps/ui/stdfViewer_MainWindows.py + tests/test_selection_panel.py + the
+two docs.
+
+---
+
 ## Out of scope (do not pick up while executing)
 
 - zh_CN translations for the new strings (`.qm` regeneration is a separate task),

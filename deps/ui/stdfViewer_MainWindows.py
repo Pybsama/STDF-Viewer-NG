@@ -436,17 +436,18 @@ class Ui_MainWindow:
         # house style (Task 10, user ruling 2026-12-22 — this supersedes the
         # "issue #210 grid coordinates kept" note: the old grid parked the
         # SUPERSEDE / RESULT captions at the far right of stretched rows and
-        # clipped 'Exclude Aborted' at the 340 px dock). The grid is one
-        # caption/control row per layout line; every row wraps compactly so
-        # nothing clips at the dock's default width:
+        # clipped 'Exclude Aborted' at the 340 px dock). Task 15 (user
+        # directive 2026-12-27): each radio TRIO sits on ONE row again (the
+        # Task 10 wrap split the trios across two rows; re-measured offscreen,
+        # the inlined rows fit both the 340 px default and the 300 px narrow
+        # dock budget). The grid is one caption/control row per layout line;
+        # every row wraps compactly so nothing clips at the dock's width:
         #   SUPERSEDE
-        #   Default | Latest Only
-        #   Keep All (R&R)
+        #   Default | Latest Only | Keep All
         #   Match wafer dies by (X, Y)
         #   [Excluded: N] [Reset]        (hidden until exclusions exist)
         #   RESULT
-        #   All | Pass Only
-        #   Fail Only
+        #   All | Pass Only | Fail Only
         #   Exclude Aborted
         # All objectNames, connections and issue #210 semantics survive.
         self.dut_contents = QtWidgets.QWidget(self.section_dut)
@@ -479,23 +480,17 @@ class Ui_MainWindow:
         self.supersedeLatest_rb.setChecked(False)
         self.supersedeLatest_rb.setObjectName("supersedeLatest_rb")
         self.horizontalLayout_dut_supersede_row.addWidget(self.supersedeLatest_rb)
+        # Task 15: the whole trio shares the row (was wrapped onto its own
+        # keepall row by Task 10)
+        self.supersedeKeepAll_rb = QtWidgets.QRadioButton(self.dut_contents)
+        self.supersedeKeepAll_rb.setChecked(False)
+        self.supersedeKeepAll_rb.setObjectName("supersedeKeepAll_rb")
+        self.horizontalLayout_dut_supersede_row.addWidget(self.supersedeKeepAll_rb)
         spacerItem_dut_1 = QtWidgets.QSpacerItem(
             30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
         )
         self.horizontalLayout_dut_supersede_row.addItem(spacerItem_dut_1)
         self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_supersede_row, 1, 0, 1, 1)
-        self.horizontalLayout_dut_keepall_row = QtWidgets.QHBoxLayout()
-        self.horizontalLayout_dut_keepall_row.setObjectName("horizontalLayout_dut_keepall_row")
-        self.horizontalLayout_dut_keepall_row.setSpacing(10)
-        self.supersedeKeepAll_rb = QtWidgets.QRadioButton(self.dut_contents)
-        self.supersedeKeepAll_rb.setChecked(False)
-        self.supersedeKeepAll_rb.setObjectName("supersedeKeepAll_rb")
-        self.horizontalLayout_dut_keepall_row.addWidget(self.supersedeKeepAll_rb)
-        spacerItem_dut_2 = QtWidgets.QSpacerItem(
-            30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
-        )
-        self.horizontalLayout_dut_keepall_row.addItem(spacerItem_dut_2)
-        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_keepall_row, 2, 0, 1, 1)
         self.horizontalLayout_dut_match_row = QtWidgets.QHBoxLayout()
         self.horizontalLayout_dut_match_row.setObjectName("horizontalLayout_dut_match_row")
         self.horizontalLayout_dut_match_row.setSpacing(10)
@@ -509,7 +504,7 @@ class Ui_MainWindow:
             30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
         )
         self.horizontalLayout_dut_match_row.addItem(spacerItem_dut_3)
-        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_match_row, 3, 0, 1, 1)
+        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_match_row, 2, 0, 1, 1)
         # manual DUT exclusion badge + reset (issue #210), shown only when
         # at least one DUT was excluded via the context menus
         self.horizontalLayout_dut_excluded_row = QtWidgets.QHBoxLayout()
@@ -529,13 +524,13 @@ class Ui_MainWindow:
             30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
         )
         self.horizontalLayout_dut_excluded_row.addItem(spacerItem_dut_4)
-        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_excluded_row, 4, 0, 1, 1)
+        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_excluded_row, 3, 0, 1, 1)
         self.result_lbl = QtWidgets.QLabel(self.dut_contents)
         self.result_lbl.setFont(sub_label_font)
         self.result_lbl.setStyleSheet("QLabel { color: palette(mid); }")
         self.result_lbl.setObjectName("result_lbl")
         self.result_lbl.setText("RESULT")
-        self.gridLayout_dut_select.addWidget(self.result_lbl, 5, 0, 1, 1)
+        self.gridLayout_dut_select.addWidget(self.result_lbl, 4, 0, 1, 1)
         # result filter row (issue #210): All / Pass / Fail / Exclude Aborted
         self.resultAll_rb = QtWidgets.QRadioButton(self.dut_contents)
         self.resultAll_rb.setObjectName("resultAll_rb")
@@ -557,20 +552,14 @@ class Ui_MainWindow:
         self.horizontalLayout_dut_result_row.setSpacing(10)
         self.horizontalLayout_dut_result_row.addWidget(self.resultAll_rb)
         self.horizontalLayout_dut_result_row.addWidget(self.resultPass_rb)
+        # Task 15: the whole trio shares the row (was wrapped onto its own
+        # fail row by Task 10)
+        self.horizontalLayout_dut_result_row.addWidget(self.resultFail_rb)
         spacerItem_dut_5 = QtWidgets.QSpacerItem(
             30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
         )
         self.horizontalLayout_dut_result_row.addItem(spacerItem_dut_5)
-        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_result_row, 6, 0, 1, 1)
-        self.horizontalLayout_dut_fail_row = QtWidgets.QHBoxLayout()
-        self.horizontalLayout_dut_fail_row.setObjectName("horizontalLayout_dut_fail_row")
-        self.horizontalLayout_dut_fail_row.setSpacing(10)
-        self.horizontalLayout_dut_fail_row.addWidget(self.resultFail_rb)
-        spacerItem_dut_6 = QtWidgets.QSpacerItem(
-            30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
-        )
-        self.horizontalLayout_dut_fail_row.addItem(spacerItem_dut_6)
-        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_fail_row, 7, 0, 1, 1)
+        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_result_row, 5, 0, 1, 1)
         self.horizontalLayout_dut_abort_row = QtWidgets.QHBoxLayout()
         self.horizontalLayout_dut_abort_row.setObjectName("horizontalLayout_dut_abort_row")
         self.horizontalLayout_dut_abort_row.setSpacing(10)
@@ -583,7 +572,7 @@ class Ui_MainWindow:
             30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
         )
         self.horizontalLayout_dut_abort_row.addItem(spacerItem_dut_7)
-        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_abort_row, 8, 0, 1, 1)
+        self.gridLayout_dut_select.addLayout(self.horizontalLayout_dut_abort_row, 6, 0, 1, 1)
         self.verticalLayout_dut_contents.addLayout(self.gridLayout_dut_select)
         self.section_dut.setContent(self.dut_contents)
         self.section_dut.setCollapsed(True)
@@ -1002,7 +991,11 @@ class Ui_MainWindow:
                 "• Different wafers keep their own DUTs; no-wafer files match by PART_ID.",
             )
         )
-        self.supersedeKeepAll_rb.setText(_translate("MainWindow", "Keep All (R&R)"))
+        # Task 15: the label dropped "(R&R)" so the inlined trio fits the
+        # 340 px dock — the R&R / GRR explanation stays in the tooltip.
+        # (Renaming the tr() source string means the compiled zh .qm keys
+        # fall back to English until .qm regeneration — out of scope.)
+        self.supersedeKeepAll_rb.setText(_translate("MainWindow", "Keep All"))
         self.supersedeKeepAll_rb.setToolTip(
             _translate(
                 "MainWindow",

@@ -84,14 +84,13 @@ def panel(qapp):
 
 
 # the DUT control rows, in grid order (Task 10 labeled-group structure;
+# Task 15 inlined each radio trio, so the wrapped keepall/fail rows died;
 # row layouts carry the controls so the row budget math can target them)
 DUT_ROWS = (
     "horizontalLayout_dut_supersede_row",
-    "horizontalLayout_dut_keepall_row",
     "horizontalLayout_dut_match_row",
     "horizontalLayout_dut_excluded_row",
     "horizontalLayout_dut_result_row",
-    "horizontalLayout_dut_fail_row",
     "horizontalLayout_dut_abort_row",
 )
 
@@ -1001,8 +1000,11 @@ class TestDutGridGroups:
     """Task 10 (user report 2026-12-22, screenshot 3): the SUPERSEDE and
     RESULT captions lead their groups in the SITES/HEADS house style, every
     control row is left-aligned, and nothing clips at the dock's default
-    340 px width — the rows wrap onto their own compact rows instead of
-    spreading across stretched columns or eliding."""
+    340 px width — instead of spreading across stretched columns or
+    eliding. Task 15 (user directive 2026-12-27): each radio TRIO sits on
+    ONE row again (the Task 10 wrap died); the measured fit after the
+    pre-authorized "Keep All (R&R)" → "Keep All" shortening is pinned by
+    the budget and live-geometry tests below."""
 
     def test_sub_labels_lead_their_groups(self, panel):
         window, ui = panel
@@ -1015,15 +1017,14 @@ class TestDutGridGroups:
         assert pos(ui.supersede_lbl)[:2] == (0, 0)
         supersede_row = pos(ui.horizontalLayout_dut_supersede_row)
         assert supersede_row[0] > 0 and supersede_row[1] == 0
-        # the group reads caption -> controls: Default | Latest Only, then
-        # Keep All (R&R) wrapped onto its own row, then the Match-wafer
-        # option that belongs to the supersede modes
-        assert pos(ui.horizontalLayout_dut_keepall_row)[0] == supersede_row[0] + 1
+        # the group reads caption -> the inlined trio (reading order:
+        # Default | Latest Only | Keep All), then the Match-wafer option
+        # that belongs to the supersede modes
         match_row = pos(ui.horizontalLayout_dut_match_row)
-        assert match_row[0] == supersede_row[0] + 2
+        assert match_row[0] == supersede_row[0] + 1
         assert ui.horizontalLayout_dut_supersede_row.indexOf(ui.supersedeDefault_rb) >= 0
         assert ui.horizontalLayout_dut_supersede_row.indexOf(ui.supersedeLatest_rb) >= 0
-        assert ui.horizontalLayout_dut_keepall_row.indexOf(ui.supersedeKeepAll_rb) >= 0
+        assert ui.horizontalLayout_dut_supersede_row.indexOf(ui.supersedeKeepAll_rb) >= 0
         assert ui.horizontalLayout_dut_match_row.indexOf(ui.matchWaferXY_cb) >= 0
         # the exclusion chip + Reset keep their own row (issue #210)
         excluded_row = pos(ui.horizontalLayout_dut_excluded_row)
@@ -1037,14 +1038,16 @@ class TestDutGridGroups:
         assert result_lbl_row[1] == 0
         result_row = pos(ui.horizontalLayout_dut_result_row)
         assert result_row[0] == result_lbl_row[0] + 1
+        # the result trio shares one row too (reading order: All, Pass,
+        # Fail), then the Exclude Aborted checkbox keeps its own row
         assert ui.horizontalLayout_dut_result_row.indexOf(ui.resultAll_rb) >= 0
         assert ui.horizontalLayout_dut_result_row.indexOf(ui.resultPass_rb) >= 0
-        # Fail Only and Exclude Aborted wrap onto their own rows rather
-        # than overflowing the dock (reading order: All, Pass, Fail, Abort)
-        assert pos(ui.horizontalLayout_dut_fail_row)[0] == result_row[0] + 1
-        assert ui.horizontalLayout_dut_fail_row.indexOf(ui.resultFail_rb) >= 0
-        assert pos(ui.horizontalLayout_dut_abort_row)[0] == result_row[0] + 2
+        assert ui.horizontalLayout_dut_result_row.indexOf(ui.resultFail_rb) >= 0
+        assert pos(ui.horizontalLayout_dut_abort_row)[0] == result_row[0] + 1
         assert ui.horizontalLayout_dut_abort_row.indexOf(ui.excludeAborted_cb) >= 0
+        # the wrapped rows are gone from the generated UI entirely
+        assert not hasattr(ui, "horizontalLayout_dut_keepall_row")
+        assert not hasattr(ui, "horizontalLayout_dut_fail_row")
 
     def test_every_dut_row_hint_fits_both_dock_budgets(self, panel):
         """Row budget math (the layout contract the live-dock test pins

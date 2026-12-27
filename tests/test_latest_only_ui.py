@@ -727,7 +727,9 @@ class TestQtDutSelectionUiAndFilter:
         assert ui.supersedeDefault_rb.isChecked() is True
         assert ui.supersedeLatest_rb.text() == "Latest Only"
         assert ui.supersedeLatest_rb.isChecked() is False
-        assert ui.supersedeKeepAll_rb.text() == "Keep All (R&R)"
+        # Task 15: the label dropped "(R&R)" so the inlined trio fits the
+        # 340 px dock (the R&R explanation stays in the tooltip)
+        assert ui.supersedeKeepAll_rb.text() == "Keep All"
         assert ui.supersedeKeepAll_rb.isChecked() is False
         assert ui.matchWaferXY_cb.text() == "Match wafer dies by (X, Y)"
         assert ui.matchWaferXY_cb.isChecked() is False
