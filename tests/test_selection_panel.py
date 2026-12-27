@@ -286,6 +286,13 @@ def holder(qapp, main_window_module):
         "_activeDutExclusion",
         "_dutBadgeCounts",
         "onSelect",
+        # the live Part-ID temperature-regex path (T13 review rider: the
+        # rebuilt checkboxes must re-render the Devices badge) and the
+        # temperature rebuild it drives (the test_temperature_ux.py
+        # aliases pattern)
+        "onPartIdTempRegexChanged",
+        "refreshTemperatureCheckbox",
+        "_buildTemperatureSelectionUI",
         # the per-section All rows (Task 12 split) and their selection reads
         "toggleSite",
         "toggleHeads",
@@ -591,7 +598,64 @@ class TestSectionCounts:
         mod.MyWindow._syncDutSelectionWidgets(holder)
         assert badge.isVisibleTo(ui.section_dut) is False
 
-    def test_live_toggles_update_section_badges(self, qapp, main_window_module, holder):
+    def test_temperature_regex_change_recounts_the_dut_badge(
+        self, qapp, main_window_module, holder
+    ):
+        """T13 review finding 1 (Minor, real staleness) — the live Part-ID
+        temperature-regex path rebuilds the temperature checkboxes (every
+        rebuilt group is checked, so the temperature filter is gone) but
+        never reached ``_syncDutSelectionWidgets``: after a live regex edit
+        the Devices badge kept its stale "x of y" instead of reverting to
+        the plain total (NEW under the Task 13 badge semantics — the old
+        badge inputs were regex-independent). The production settings
+        dialog drives ``MyWindow.onPartIdTempRegexChanged``; the holder
+        binds it, and the heavy view-refresh calls on the same path are
+        stubbed — the badge recount is what this pins."""
+        mod = main_window_module
+        ui = holder.ui
+        di = MagicMock()
+        di.containsWafer = True
+        di.getDutTotal.return_value = 10
+        # the temperature split is active and hides 2 of the 10 devices
+        # while a group is unchecked (the split rides getActiveDutExclusions
+        # exactly like `_activeDutExclusion` drives it)
+        di.hasTemperatureSplit.return_value = True
+        di.getActiveDutExclusions.return_value = {0: {7, 11}}
+        di.hasManualDutExclusions.return_value = False
+        di.getManualDutExclusions.return_value = {}
+        di.getManualDutExclusionDetails.return_value = []
+        di.getTemperatureGroups.return_value = [25.0, 50.0]
+        di.getTemperatureGroupCounts.return_value = {25.0: 5, 50.0: 5}
+        holder.data_interface = di
+        holder._buildTemperatureSelectionUI()
+        # the regex path also refreshes the summary/stat views and the tab
+        # content — SQL/table machinery out of scope here (the real
+        # refreshTestList runs: the holder binds it)
+        holder.updateDutSummaryTable = MagicMock()
+        holder.updateStatTableContent = MagicMock()
+        holder.updateTabContent = MagicMock()
+        badge = _badge(ui.section_dut)
+        # fresh rebuild: both groups checked — no temperature filter yet
+        holder.refreshTemperatureCheckbox()
+        assert set(holder.temp_cb_dict) == {25.0, 50.0}
+        # one group unchecked → the split filter hides devices → the badge
+        # shows the "x of y" form
+        holder.temp_cb_dict[50.0].setChecked(False)
+        mod.MyWindow._syncDutSelectionWidgets(holder)
+        assert badge.text() == "8 of 10"
+        # the live regex change: discovery re-runs and every rebuilt group
+        # is checked again → no temperature filter → the badge must revert
+        # to the plain total (the fix: the path re-renders the DUT badge)
+        holder.onPartIdTempRegexChanged()
+        di.refreshTemperatureResolution.assert_called_once()
+        assert set(holder.temp_cb_dict) == {25.0, 50.0}
+        assert all(cb.isChecked() for cb in holder.temp_cb_dict.values())
+        assert badge.text() == "10"
+        assert badge.isVisibleTo(ui.section_dut)
+
+    def test_live_toggles_update_section_badges(
+        self, qapp, main_window_module, holder, monkeypatch
+    ):
         """Task 6b — one live toggle per section: real checkboxes wired
         ``clicked → onSelect`` exactly the way ``connectCheckbox`` does, so
         every click lands in ``_updateSectionCounts`` /
@@ -621,7 +685,24 @@ class TestSectionCounts:
         holder.head_cb_dict = populations["head"]
         # the DUT section's live toggle rides the real excludeAborted_cb
         ui.excludeAborted_cb.clicked.connect(partial(mod.MyWindow.onSelect, holder))
+        # T13 review finding 2 (Minor, test discrimination): the DUT
+        # assertions below pass identically whether or not ``onSelect``
+        # reaches ``_syncDutSelectionWidgets`` — a future regression
+        # deleting that call would fail no DUT-badge test here. Pin the
+        # onSelect→sync link: record (and delegate to) the real counts
+        # read the sync renders — it must fire during the full
+        # ``holder.onSelect()`` run (the same discrimination the old
+        # Task 6b test had).
+        dut_badge_calls = []
+        original_dut_badge_counts = holder._dutBadgeCounts
+
+        def _recording_dut_badge_counts():
+            dut_badge_calls.append(True)
+            return original_dut_badge_counts()
+
+        monkeypatch.setattr(holder, "_dutBadgeCounts", _recording_dut_badge_counts)
         holder.onSelect()
+        assert dut_badge_calls, "onSelect must re-render the Devices badge"
         assert _badge(ui.section_files).text() == "2 of 2"
         assert _badge(ui.section_temps).text() == "3 of 3"
         assert _badge(ui.section_sites).text() == "2 of 2"

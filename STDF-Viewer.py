@@ -1969,6 +1969,10 @@ class MyWindow(QtWidgets.QMainWindow):
             return
         self.data_interface.refreshTemperatureResolution()
         self.refreshTemperatureCheckbox()
+        # T13 review finding 1: the rebuilt groups are all checked, so the
+        # temperature filter — and any "x of y" Devices badge it drove — is
+        # gone; re-render the badge here (onSelect is not on this path).
+        self._syncDutSelectionWidgets()
         # the DUT Summary Temperature column re-resolves (its cache reset
         # rides updateDutSummaryTable via updateTabContent on the Info tab)
         self.updateDutSummaryTable()
