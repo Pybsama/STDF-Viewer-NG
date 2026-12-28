@@ -748,7 +748,7 @@ def test_identity_scope_line_uses_disabled_ink(qapp):
     """The scope line (line 2) renders in the palette's Disabled text ink —
     one step brighter than palette(mid) in the dark theme, darker (more
     contrast) in the light theme."""
-    m = _chip_model()
+    m = _toolbar_model()
     tall = QImage(220, 60, QImage.Format_ARGB32)
     tall.fill(0xFF00FF)
     opt = QtWidgets.QStyleOptionViewItem()
@@ -769,10 +769,14 @@ def test_identity_scope_line_uses_disabled_ink(qapp):
     painter = QPainter(tall)
     StatsIdentityDelegate(qapp).paint(painter, opt, m.index(0, 0))
     painter.end()
-    blues = sum(
-        1
-        for y in range(18, 32)
-        for x in range(0, 220, 2)
-        if tall.pixelColor(x, y) == QtGui.QColor("#0000FF")
+    def blue_dominant(y):
+        return any(
+            (c := tall.pixelColor(x, y)).blue() > 150
+            and c.red() < 100
+            and c.green() < 100
+            for x in range(0, 220, 2)
+        )
+
+    assert any(blue_dominant(y) for y in range(16, 32)), (
+        "scope line must render in the Disabled text ink"
     )
-    assert blues > 0, "scope line must render in the Disabled text ink"

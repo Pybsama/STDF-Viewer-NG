@@ -267,8 +267,19 @@ class StatsCpkDelegate(StyleDelegateForTable_List):
     def setThreshold(self, threshold: float):
         self.threshold = threshold
 
+    @staticmethod
+    def _chip_text(text: "str | None") -> str:
+        """Uniform chip precision (issue #70 polish): never fewer than 2
+        decimals — "2" renders "2.00" — while a higher-precision float
+        format is preserved verbatim."""
+        f = _parse_float_or_none(str(text)) if text is not None else None
+        if f is None:
+            return str(text)
+        decimals = len(str(text).partition(".")[2])
+        return f"{f:.{max(decimals, 2)}f}"
+
     def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
-        value = index.data(Qt.ItemDataRole.DisplayRole)
+        value = self._chip_text(index.data(Qt.ItemDataRole.DisplayRole))
         thr = self.threshold if self.threshold is not None else getSetting().gen.cpk_thrsh
         band = band_for_value(value, thr)
         if band is None:
