@@ -223,15 +223,21 @@ class _CorrStubDI:
     B = num 7 with twice the A values so the OLS slope is 2.0)."""
 
     def __init__(self, duts, vals):
-        self.a_payload = _trend_payload(0, 0, duts, vals)
-        self.b_payload = _trend_payload(0, 0, duts, vals * 2)
+        self.duts = duts
+        self.vals = vals
         self.calls = []
+
+    def hasTemperatureSplit(self):
+        return False
 
     def getTrendChartData(self, testTuple, head, sites, files,
                           dut_exclusion=None, include_superseded=False,
                           select_temps=None):
         self.calls.append(testTuple[0])
-        return self.b_payload if testTuple[0] == 7 else self.a_payload
+        fid = files[0] if files else 0
+        site = sites[0] if sites else 0
+        vals = self.vals * 2 if testTuple[0] == 7 else self.vals
+        return _trend_payload(fid, site, self.duts, vals)
 
     def getFileNames(self):
         return ["a.stdf"]
@@ -806,3 +812,73 @@ def test_huge_finite_values_keep_finite_axes(qapp):
     assert np.isfinite([x0, x1]).all()
     invalid = [x for x in caught if "invalid value" in str(x.message)]
     assert invalid == []
+
+
+class _SplitCorrStubDI(_CorrStubDI):
+    """Returns the #30 split shape (Data keyed by (fid, temp)) whenever
+    select_temps is passed — the shape getTrendChartData's split path
+    produces."""
+
+    def __init__(self, duts, vals, temps=(25.0, 125.0)):
+        super().__init__(duts, vals)
+        self.temps = temps
+        self.num_files = 1
+
+    def hasTemperatureSplit(self):
+        return True
+
+    def getTrendChartData(self, testTuple, head, sites, files,
+                          dut_exclusion=None, include_superseded=False,
+                          select_temps=None):
+        fid = files[0] if files else 0
+        site = sites[0] if sites else 0
+        if select_temps:
+            data = {}
+            for temp in self.temps:
+                data[(fid, temp)] = {
+                    site: {
+                        "dataList": self.vals,
+                        "dutList": self.duts,
+                    }
+                }
+            self.calls.append(("split", testTuple[0], tuple(select_temps)))
+            return {"TestInfo": dict(data), "Data": data}
+        return super().getTrendChartData(testTuple, head, sites, files,
+                                         dut_exclusion, include_superseded,
+                                         select_temps)
+
+
+def test_correlate_stats_rows_split_per_file_and_temp(main_window_module, qapp):
+    import numpy as np
+
+    mod = main_window_module
+    di = _SplitCorrStubDI(np.array([10, 11, 12]), np.array([1.0, 2.0, 3.0]))
+    di.num_files = 2  # multi-file: the File scope segment must appear
+    host = _corr_stub_host(di)
+    host.getCheckedTemperatures = lambda: [25.0, 125.0]
+    host.data_interface = di
+    for num in (1, 2):
+        mod.MyWindow.genPlot(
+            host, (num, 0, f"T{num}"), 0, [-1], mod.tab.Correlate, [0],
+            dut_exclusion=None, include_superseded=False, select_temps=[25.0, 125.0],
+        )
+    # one row per (pair × file × temperature): 2 pairs × 1 file × 2 temps
+    assert len(host._correlationStatsRows) == 4
+    labels = [label for label, _s in host._correlationStatsRows]
+    assert any("All Sites" in label for label in labels)
+    assert any("T25" in label for label in labels) and any("T125" in label for label in labels)
+    assert any("File 0" in label for label in labels) or di.num_files > 1
+
+
+def test_correlate_stats_rows_carry_site_scope(main_window_module, qapp):
+    import numpy as np
+
+    mod = main_window_module
+    di = _CorrStubDI(np.array([10, 11, 12]), np.array([1.0, 2.0, 3.0]))
+    host = _corr_stub_host(di)
+    mod.MyWindow.genPlot(
+        host, (1, 0, "T1"), 0, [-1], mod.tab.Correlate, [0],
+        dut_exclusion=None, include_superseded=False, select_temps=None,
+    )
+    label, _stats = host._correlationStatsRows[0]
+    assert "All Sites" in label  # site scope like the other tabs
