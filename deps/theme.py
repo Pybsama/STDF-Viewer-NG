@@ -202,16 +202,18 @@ APP_QSS = (
     # (the grid is off; Qt has no horizontal-only grid pen). Scoped to the
     # objectNames so every other table keeps the global look above.
     "QTableView#dataTable { alternate-background-color: transparent; }"
+    # user ruling: the stats header carries full text contrast (not the
+    # muted mid) at semibold — WCAG-friendly in both themes
     "QTableView#dataTable QHeaderView::section {"
-    " font-size: 11px; color: palette(mid); padding: 6px 10px; }"
+    " font-size: 11px; color: palette(text); font-weight: 600; padding: 6px 10px; }"
     "QWidget#stats_toolbar { background-color: palette(window);"
     " border-bottom: 1px solid palette(mid); }"
     "QLabel#stats_count_badge { color: palette(mid);"
     " background-color: palette(button); border: 1px solid palette(mid);"
-    " border-radius: 9px; padding: 1px 9px; }"
+    " border-radius: 9px; padding: 1px 6px; }"
     "QWidget#stats_toolbar QToolButton { background: transparent;"
     " color: palette(button-text); border: 1px solid transparent;"
-    " border-radius: 6px; padding: 4px 8px; }"
+    " border-radius: 6px; padding: 2px 6px; }"
     "QWidget#stats_toolbar QToolButton:hover { background-color: palette(midlight);"
     " border-color: palette(mid); }"
     "QWidget#stats_toolbar QToolButton:pressed { background-color: palette(mid); }"

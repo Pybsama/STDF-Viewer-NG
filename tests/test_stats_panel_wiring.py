@@ -109,7 +109,6 @@ class FakeHost(StatsPanelMixin):
         self.stats_toolbar_ctl = StatsToolbarController(
             self.ui.dataTable,
             QtWidgets.QLabel(),
-            QtWidgets.QLabel(),
             QtWidgets.QToolButton(),
             QtWidgets.QToolButton(),
             QtWidgets.QToolButton(),
@@ -175,7 +174,6 @@ def test_stats_branch_installs_everything(host):
     assert table.isSortingEnabled()
     assert not table.verticalHeader().isVisible()
     assert host.stats_toolbar_ctl.badge_label.text() == "3 rows"
-    assert host.stats_toolbar_ctl.title_label.text() == "Test Statistics"
     assert host.stats_toolbar_ctl.row_height() in (34, 28)
     assert table.verticalHeader().defaultSectionSize() == host.stats_toolbar_ctl.row_height()
 
@@ -186,7 +184,6 @@ def test_bin_branch_clears_stats_treatment(host):
     table = host.ui.dataTable
     assert not table.isSortingEnabled()
     assert not table.verticalHeader().isHidden()  # explicitly shown (window itself never shown)
-    assert host.stats_toolbar_ctl.title_label.text() == "Bin Summary"
     assert not host.stats_toolbar_ctl.columns_btn.isEnabled()
     assert not host.stats_toolbar_ctl.density_btn.isEnabled()
     # no stats delegates left behind on the shared view
@@ -201,7 +198,6 @@ def test_correlate_keeps_chooser_disables_density(host):
     table = host.ui.dataTable
     assert not table.isSortingEnabled()
     assert not table.verticalHeader().isHidden()  # explicitly shown (window itself never shown)
-    assert host.stats_toolbar_ctl.title_label.text() == "Correlation"
     assert host.stats_toolbar_ctl.columns_btn.isEnabled()
     assert not host.stats_toolbar_ctl.density_btn.isEnabled()
 

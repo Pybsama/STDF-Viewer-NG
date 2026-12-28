@@ -57,7 +57,6 @@ class DataTablesMixin:
         # issue #70: stats toolbar + table-wide presentation
         self.stats_toolbar_ctl = StatsToolbarController(
             self.ui.dataTable,
-            self.ui.stats_title,
             self.ui.stats_count_badge,
             self.ui.stats_copy_btn,
             self.ui.stats_export_btn,

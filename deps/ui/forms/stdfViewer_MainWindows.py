@@ -845,15 +845,11 @@ class Ui_MainWindow:
         self.stats_toolbar = QtWidgets.QWidget(self.groupBox_stats)
         self.stats_toolbar.setObjectName("stats_toolbar")
         self.horizontalLayout_stats_toolbar = QtWidgets.QHBoxLayout(self.stats_toolbar)
-        self.horizontalLayout_stats_toolbar.setContentsMargins(8, 4, 8, 4)
+        self.horizontalLayout_stats_toolbar.setContentsMargins(8, 2, 8, 2)
         self.horizontalLayout_stats_toolbar.setSpacing(8)
         self.horizontalLayout_stats_toolbar.setObjectName("horizontalLayout_stats_toolbar")
-        self.stats_title = QtWidgets.QLabel(self.stats_toolbar)
-        self.stats_title.setObjectName("stats_title")
-        boldFont = QtGui.QFont()
-        boldFont.setBold(True)
-        self.stats_title.setFont(boldFont)
-        self.horizontalLayout_stats_toolbar.addWidget(self.stats_title)
+        # issue #70: no title label here — the dock title already names the
+        # panel (user ruling on the redundancy); badge + icon buttons only
         self.stats_count_badge = QtWidgets.QLabel(self.stats_toolbar)
         self.stats_count_badge.setObjectName("stats_count_badge")
         self.horizontalLayout_stats_toolbar.addWidget(self.stats_count_badge)

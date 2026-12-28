@@ -107,14 +107,13 @@ class StatsPanelMixin:
         # delegates draw the hairlines there; bwmodel tabs keep Qt's grid
         table.setShowGrid(False)
 
-        self.stats_toolbar_ctl.setTitle(self.tr("Test Statistics"))
         self.stats_toolbar_ctl.setRowCount(self.tmodel.rowCount())
         self.stats_toolbar_ctl.seed_default_hidden([self.tr("Test Name")])
         self.stats_toolbar_ctl.rebuildColumnMenu()
         self.stats_toolbar_ctl.apply_hidden_map()
         self.stats_toolbar_ctl.setButtonsEnabled(True, True)
 
-    def _renderBwmodelTab(self, title: str, chooser: bool, density: bool):
+    def _renderBwmodelTab(self, chooser: bool, density: bool):
         """issue #70: the shared bwmodel-tab treatment — no sorting, the
         vertical header back, plain delegates, toolbar title/badge and the
         button enablement matrix."""
@@ -132,7 +131,6 @@ class StatsPanelMixin:
         verticalHeader = table.verticalHeader()
         verticalHeader.setVisible(True)
         verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
-        self.stats_toolbar_ctl.setTitle(self.tr(title))
         self.stats_toolbar_ctl.setRowCount(self.bwmodel.rowCount())
         self.stats_toolbar_ctl.rebuildColumnMenu()
         self.stats_toolbar_ctl.apply_hidden_map()
@@ -236,7 +234,7 @@ class StatsPanelMixin:
             self.bwmodel.layoutChanged.emit()
             # issue #70: correlation keeps its vertical header and chooser,
             # but has no sortable header and no density rows of its own
-            self._renderBwmodelTab("Correlation", chooser=True, density=False)
+            self._renderBwmodelTab(chooser=True, density=False)
             verticalHeader.setDefaultSectionSize(25)
 
         else:
@@ -275,9 +273,7 @@ class StatsPanelMixin:
             self.bwmodel.layoutChanged.emit()
             # issue #70: bin/wafer keep canonical order and 35 px rows; the
             # toolbar loses chooser + density there
-            self._renderBwmodelTab(
-                "Bin Summary" if tabType == tab.Bin else "Wafer", chooser=False, density=False
-            )
+            self._renderBwmodelTab(chooser=False, density=False)
             verticalHeader.setDefaultSectionSize(35)
 
         # user report: columns were locked — ResizeToContents re-ran on every

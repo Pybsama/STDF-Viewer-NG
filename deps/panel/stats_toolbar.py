@@ -6,7 +6,7 @@ table's model each time it acts — the stats panel swaps models per tab, so
 nothing is cached across refills.
 """
 
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QFileDialog
 
@@ -52,15 +52,60 @@ def selection_to_tsv(selection_model, model) -> str:
     return "\n".join(lines)
 
 
+def _toolbar_icon(kind: str, color: QtGui.QColor) -> QtGui.QIcon:
+
+    """Code-drawn 16 px toolbar glyphs (user ruling: icons instead of
+    text), painted at 2x for retina sharpness in the given palette colour:
+    copy (two sheets), export (arrow into tray), columns (grid), density
+    (three lines). Regenerated on retranslate so a theme switch repaints
+    them."""
+    pm = QtGui.QPixmap(32, 32)
+    pm.fill(QtCore.Qt.GlobalColor.transparent)  # pylint: disable=no-member
+    painter = QtGui.QPainter(pm)
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)  # pylint: disable=no-member
+    painter.scale(2, 2)
+    pen = QtGui.QPen(color, 1.5)
+    pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)  # pylint: disable=no-member
+    pen.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)  # pylint: disable=no-member
+    painter.setPen(pen)
+    painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)  # pylint: disable=no-member
+    def _line(x1, y1, x2, y2):
+        painter.drawLine(QtCore.QLineF(x1, y1, x2, y2))
+
+    if kind == "copy":
+        painter.drawRect(QtCore.QRectF(5.5, 5.5, 8, 8))
+        painter.drawPolyline(
+            QtCore.QPointF(3.5, 10.5), QtCore.QPointF(2.5, 10.5), QtCore.QPointF(2.5, 2.5),
+            QtCore.QPointF(10.5, 2.5), QtCore.QPointF(10.5, 3.5),
+        )
+    elif kind == "export":
+        _line(8, 2.5, 8, 10)
+        painter.drawPolyline(QtCore.QPointF(5, 7.2), QtCore.QPointF(8, 10.2), QtCore.QPointF(11, 7.2))
+        painter.drawPolyline(
+            QtCore.QPointF(2.5, 11), QtCore.QPointF(2.5, 13.5), QtCore.QPointF(13.5, 13.5),
+            QtCore.QPointF(13.5, 11),
+        )
+    elif kind == "columns":
+        painter.drawRect(QtCore.QRectF(2.5, 3, 11, 10))
+        _line(6.3, 3, 6.3, 13)
+        _line(9.7, 3, 9.7, 13)
+    else:  # density
+        _line(2.5, 4, 13.5, 4)
+        _line(2.5, 8, 13.5, 8)
+        _line(2.5, 12, 13.5, 12)
+    painter.end()
+    return QtGui.QIcon(pm)
+
+
 class StatsToolbarController:
     """Behaviour behind the ``stats_toolbar`` form row (issue #70).
 
     ``hidden_map`` is session-scoped and keyed by RAW header name — column
-    indexes shift between PTR/MPR/FTR header sets, names do not."""
+    indexes shift between PTR/MPR/FTR header sets, names do not. No title:
+    the dock already names the panel (user ruling)."""
 
-    def __init__(self, tableView, titleLabel, badgeLabel, copyBtn, exportBtn, columnsBtn, densityBtn):
+    def __init__(self, tableView, badgeLabel, copyBtn, exportBtn, columnsBtn, densityBtn):
         self.table = tableView
-        self.title_label = titleLabel
         self.badge_label = badgeLabel
         self.copy_btn = copyBtn
         self.export_btn = exportBtn
@@ -69,11 +114,9 @@ class StatsToolbarController:
         self.hidden_map: dict[str, bool] = {}
         self.density_comfortable = True
         self._count = -1
-        self._title = ""
-        # review wave I-4: the buttons carry short TEXT labels — no icons
-        # ship with this design, and text-only keeps both themes legible
+        # user ruling: icons instead of text
         for btn in (copyBtn, exportBtn, columnsBtn, densityBtn):
-            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)  # pylint: disable=no-member
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)  # pylint: disable=no-member
         # user report: a plain click on the chooser did nothing — QToolButton's
         # default popup mode is DelayedPopup (press-and-HOLD shows the menu)
         columnsBtn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)  # pylint: disable=no-member
@@ -94,11 +137,6 @@ class StatsToolbarController:
         """Show the row count in the badge."""
         self._count = n
         self.badge_label.setText(_tr("%d rows") % n)
-
-    def setTitle(self, text: str):
-        """Set the strip title (per-tab: Test Statistics / Bin Summary / …)."""
-        self._title = text
-        self.title_label.setText(text)
 
     # -- copy / export -----------------------------------------------------
     def copySelection(self):
@@ -229,8 +267,13 @@ class StatsToolbarController:
         return self.row_height()
 
     def setDensityComfortable(self, comfortable: bool):
-        """Adopt the toggle button state."""
+        """Adopt the toggle button state and apply the row height NOW
+        (user report: the toggle only changed heights on the next refresh).
+        Global resize mode makes every existing row follow the default."""
         self.density_comfortable = bool(comfortable)
+        header = self.table.verticalHeader()
+        header.setDefaultSectionSize(self.row_height())
+        header.resizeSections(QtWidgets.QHeaderView.ResizeMode.Fixed)  # pylint: disable=no-member
 
     # -- misc --------------------------------------------------------------
     def setButtonsEnabled(self, chooser: bool, density: bool):
@@ -242,17 +285,18 @@ class StatsToolbarController:
     def retranslate(self):
         """Re-set the code-built strings (called from the window's
         retranslate path after new translators install)."""
+        color = self.table.palette().color(QtGui.QPalette.ColorRole.WindowText)  # pylint: disable=no-member
+        self.copy_btn.setIcon(_toolbar_icon("copy", color))
+        self.export_btn.setIcon(_toolbar_icon("export", color))
+        self.columns_btn.setIcon(_toolbar_icon("columns", color))
+        self.density_btn.setIcon(_toolbar_icon("density", color))
         self.copy_btn.setToolTip(_tr("Copy selection as TSV"))
         self.copy_btn.setAccessibleName(_tr("Copy selection"))
-        self.copy_btn.setText(_tr("Copy"))
         self.export_btn.setToolTip(_tr("Export selection to xlsx"))
         self.export_btn.setAccessibleName(_tr("Export selection"))
-        self.export_btn.setText(_tr("Export"))
         self.columns_btn.setToolTip(_tr("Choose columns"))
         self.columns_btn.setAccessibleName(_tr("Choose columns"))
-        self.columns_btn.setText(_tr("Columns"))
         self.density_btn.setToolTip(_tr("Toggle compact density"))
         self.density_btn.setAccessibleName(_tr("Toggle density"))
-        self.density_btn.setText(_tr("Density"))
         if self._count >= 0:
             self.badge_label.setText(_tr("%d rows") % self._count)

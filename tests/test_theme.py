@@ -909,3 +909,12 @@ class TestStatsTableQSS:
             " border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
             " padding: 5px 8px; }"
         ) in qss
+
+    def test_stats_header_contrast_and_toolbar_density(self):
+        """User ruling: the stats header text is NOT muted grey — it carries
+        palette(text) at semibold; the toolbar strip is tighter."""
+        qss = build_app_stylesheet("Dark")
+        assert "QTableView#dataTable QHeaderView::section {"
+        assert 'font-size: 11px; color: palette(text); font-weight: 600;' in qss
+        assert "QLabel#stats_count_badge {" in qss
+        assert "padding: 2px 6px; }" in qss  # tighter tool buttons

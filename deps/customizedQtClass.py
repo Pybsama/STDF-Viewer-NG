@@ -208,8 +208,10 @@ class StatsIdentityDelegate(StyleDelegateForTable_List):
         line2 = index.data(IDENTITY_LINE2_ROLE) or ""
 
         inner = opt.rect.height() - 2
-        line1_px = max(9, round(inner * 0.58))
-        line2_px = max(7, inner - line1_px - 2)
+        # user ruling: line 1 read far larger than body text — keep it at
+        # body scale with a clearly smaller muted second line
+        line1_px = max(9, round(inner * 0.44))
+        line2_px = max(7, round(inner * 0.28))
         font1 = QtGui.QFont(opt.font)
         font1.setPixelSize(line1_px)
         font1.setWeight(QtGui.QFont.DemiBold)
