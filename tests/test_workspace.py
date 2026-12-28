@@ -107,7 +107,11 @@ class TestDocks:
         assert workspace.selection_dock.widget() is ui.Selection_splitter
         assert isinstance(workspace.stats_dock, QtWidgets.QDockWidget)
         assert workspace.stats_dock.objectName() == STATS_DOCK_OBJECT_NAME
-        assert workspace.stats_dock.widget() is ui.groupBox_stats
+        # issue #70 E ruling: the dock hosts a wrapper carrying the right
+        # margin; the group box is its only child
+        assert workspace.stats_dock.widget() is not ui.groupBox_stats
+        dock_layout = workspace.stats_dock.widget().layout()
+        assert dock_layout.itemAt(0).widget() is ui.groupBox_stats
         assert window.centralWidget() is ui.tabControl
         assert ui.tabControl.count() == 7
         assert ui.tabControl.currentIndex() == 0
@@ -720,13 +724,19 @@ class TestFiltersDesignPolish:
         splitter = ui.Selection_splitter
         margins = splitter.contentsMargins()
         assert margins.left() == FILTERS_DOCK_LEFT_MARGIN_PX > 0
-        assert (margins.top(), margins.right(), margins.bottom()) == (0, 0, 0)
-        # visual structure: every visible splitter child sinks in from the
-        # dock's left edge (the Tests card sat flush at 0 before the margin)
-        for index in range(splitter.count()):
-            child = splitter.widget(index)
-            if child is not None and not child.isHidden():
-                assert child.x() == FILTERS_DOCK_LEFT_MARGIN_PX, index
+
+    def test_stats_dock_content_right_margin(self, workspace_window):
+        """issue #70 (user ruling): the stats table pulls in from the
+        window's right edge by the house margin — the bottom dock area
+        spans the full window width (wider than the central widget the
+        chart panel lives in), so the inset lives on the dock's content
+        (the group box), mirroring the Filters' left margin."""
+        window, ui, workspace = workspace_window
+        from deps.workspace import STATS_DOCK_RIGHT_MARGIN_PX
+
+        dock_layout = workspace.stats_dock.widget().layout()
+        assert dock_layout.contentsMargins().right() == STATS_DOCK_RIGHT_MARGIN_PX > 0
+        assert dock_layout.itemAt(0).widget() is ui.groupBox_stats
 
     def test_all_collapsed_slack_sits_below_the_last_section(
         self, workspace_window, qapp

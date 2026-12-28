@@ -205,7 +205,7 @@ APP_QSS = (
     # the group box goes frameless/transparent so the table's own global
     # QTableView border + radius is the single frame
     "QGroupBox#groupBox_stats { border: none; background-color: transparent;"
-    " margin-top: 0px; padding: 0px; }"
+    " margin-top: 0px; }"
     "QTableView#dataTable { alternate-background-color: transparent; }"
     # user ruling: the stats header carries full text contrast (not the
     # muted mid) at semibold — WCAG-friendly in both themes

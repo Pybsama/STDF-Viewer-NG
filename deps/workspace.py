@@ -54,6 +54,13 @@ RESTORE_COLLAPSED_SLACK_PX = 8
 # already has its gap.
 FILTERS_DOCK_LEFT_MARGIN_PX = 8
 
+# issue #70 (user ruling): the stats dock's content pulls in from the
+# window's RIGHT edge by the same house margin — the bottom dock area spans
+# the full window width (wider than the central widget the chart panel
+# lives in), so the central layout's right margin cannot reach it; the
+# inset lives on the dock's content group box, mirroring the Filters left.
+STATS_DOCK_RIGHT_MARGIN_PX = 8
+
 DEFAULT_COLLAPSED: dict[str, bool] = {
     # fork(falbany): issue #69 — keyed by section objectName (also the
     # persistence key); only the Tests section starts expanded. The dock
@@ -186,6 +193,7 @@ class Workspace:
         self.stats_dock = QtWidgets.QDockWidget(self._stats_title, window)
         self.stats_dock.setObjectName(STATS_DOCK_OBJECT_NAME)
 
+
         features = (
             QtWidgets.QDockWidget.DockWidgetClosable
             | QtWidgets.QDockWidget.DockWidgetMovable
@@ -198,7 +206,16 @@ class Workspace:
         # Reparent the panels into their docks before replacing the central
         # widget: setCentralWidget deletes the old splitters container.
         self.selection_dock.setWidget(ui.Selection_splitter)
-        self.stats_dock.setWidget(ui.groupBox_stats)
+        # the right margin rides on a wrapper (the bottom dock area spans
+        # the full window width, so the central layout's margin never
+        # reaches this panel) — a QGroupBox recomputes its own margins when
+        # the title flips, so the inset must NOT live on the group box
+        stats_content = QtWidgets.QWidget()
+        stats_content_layout = QtWidgets.QHBoxLayout(stats_content)
+        stats_content_layout.setContentsMargins(0, 0, STATS_DOCK_RIGHT_MARGIN_PX, 0)
+        stats_content_layout.setSpacing(0)
+        stats_content_layout.addWidget(ui.groupBox_stats)
+        self.stats_dock.setWidget(stats_content)
         # The dock title bar already names the panel; showing the group box
         # title too would repeat "Test Statistics" immediately below it.
         ui.groupBox_stats.setTitle("")
