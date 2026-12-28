@@ -39,6 +39,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a live "n of m" count; a 3 px accent-bar selection; and persisted
   splitter sizes and section collapse states with a double-click reset.
 
+### Changed
+
+- **The main window is split into seven single-responsibility mixins** (issue
+  #81): the 3,230-line `MyWindow` class now composes FiltersPanel, ChartsTabs,
+  StatsPanel and DataTables mixins under the new `deps/panel/` package (one
+  module per visible surface) with Loader, Reporting and DUT-selection mixins
+  flat in `deps/` beside the domain engines. Every method moved verbatim —
+  zero behavior changes and the test suite passes unchanged — while
+  `STDF-Viewer.py` shrinks from 3,542 to 865 lines of entry-point surface, and
+  a new structural pin test guards the composition against double definitions.
+
 ### Fixed
 
 - Fail markers now use the same test flags as the Test Statistics failure count
