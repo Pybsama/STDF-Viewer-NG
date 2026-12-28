@@ -52,49 +52,63 @@ def selection_to_tsv(selection_model, model) -> str:
     return "\n".join(lines)
 
 
-def _toolbar_icon(kind: str, color: QtGui.QColor) -> QtGui.QIcon:
+class _PaletteIconEngine(QtGui.QIconEngine):
+    """Repaints a toolbar glyph with the CURRENT application palette every
+    time Qt asks (user report: pixmaps baked at startup kept light-theme
+    ink on the dark background). Disabled mode uses the palette's own
+    Disabled/WindowText so the glyph dims instead of vanishing."""
 
-    """Code-drawn 16 px toolbar glyphs (user ruling: icons instead of
-    text), painted at 2x for retina sharpness in the given palette colour:
-    copy (two sheets), export (arrow into tray), columns (grid), density
-    (three lines). Regenerated on retranslate so a theme switch repaints
-    them."""
-    pm = QtGui.QPixmap(32, 32)
-    pm.fill(QtCore.Qt.GlobalColor.transparent)  # pylint: disable=no-member
-    painter = QtGui.QPainter(pm)
-    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)  # pylint: disable=no-member
-    painter.scale(2, 2)
-    pen = QtGui.QPen(color, 1.5)
-    pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)  # pylint: disable=no-member
-    pen.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)  # pylint: disable=no-member
-    painter.setPen(pen)
-    painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)  # pylint: disable=no-member
-    def _line(x1, y1, x2, y2):
-        painter.drawLine(QtCore.QLineF(x1, y1, x2, y2))
+    def __init__(self, kind: str):
+        super().__init__()
+        self.kind = kind
 
-    if kind == "copy":
-        painter.drawRect(QtCore.QRectF(5.5, 5.5, 8, 8))
-        painter.drawPolyline(
-            QtCore.QPointF(3.5, 10.5), QtCore.QPointF(2.5, 10.5), QtCore.QPointF(2.5, 2.5),
-            QtCore.QPointF(10.5, 2.5), QtCore.QPointF(10.5, 3.5),
-        )
-    elif kind == "export":
-        _line(8, 2.5, 8, 10)
-        painter.drawPolyline(QtCore.QPointF(5, 7.2), QtCore.QPointF(8, 10.2), QtCore.QPointF(11, 7.2))
-        painter.drawPolyline(
-            QtCore.QPointF(2.5, 11), QtCore.QPointF(2.5, 13.5), QtCore.QPointF(13.5, 13.5),
-            QtCore.QPointF(13.5, 11),
-        )
-    elif kind == "columns":
-        painter.drawRect(QtCore.QRectF(2.5, 3, 11, 10))
-        _line(6.3, 3, 6.3, 13)
-        _line(9.7, 3, 9.7, 13)
-    else:  # density
-        _line(2.5, 4, 13.5, 4)
-        _line(2.5, 8, 13.5, 8)
-        _line(2.5, 12, 13.5, 12)
-    painter.end()
-    return QtGui.QIcon(pm)
+    def paint(self, painter, rect, mode, _state):
+        """Draw the glyph in the current palette's ink (Disabled group when
+        Qt asks for the dimmed look)."""
+        palette = QtWidgets.QApplication.palette()
+        if mode == QtGui.QIcon.Mode.Disabled:  # pylint: disable=no-member
+            color = palette.color(
+                QtGui.QPalette.ColorGroup.Disabled,  # pylint: disable=no-member
+                QtGui.QPalette.ColorRole.WindowText,  # pylint: disable=no-member
+            )
+        else:
+            color = palette.color(QtGui.QPalette.ColorRole.WindowText)  # pylint: disable=no-member
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)  # pylint: disable=no-member
+        painter.translate(rect.x(), rect.y())
+        scale = min(rect.width(), rect.height()) / 16.0
+        painter.scale(scale, scale)
+        pen = QtGui.QPen(color, 1.5)
+        pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)  # pylint: disable=no-member
+        pen.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)  # pylint: disable=no-member
+        painter.setPen(pen)
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)  # pylint: disable=no-member
+        if self.kind == "copy":
+            painter.drawRect(QtCore.QRectF(5.5, 5.5, 8, 8))
+            painter.drawPolyline(
+                QtCore.QPointF(3.5, 10.5), QtCore.QPointF(2.5, 10.5), QtCore.QPointF(2.5, 2.5),
+                QtCore.QPointF(10.5, 2.5), QtCore.QPointF(10.5, 3.5),
+            )
+        elif self.kind == "export":
+            painter.drawLine(QtCore.QLineF(8, 2.5, 8, 10))
+            painter.drawPolyline(QtCore.QPointF(5, 7.2), QtCore.QPointF(8, 10.2), QtCore.QPointF(11, 7.2))
+            painter.drawPolyline(
+                QtCore.QPointF(2.5, 11), QtCore.QPointF(2.5, 13.5), QtCore.QPointF(13.5, 13.5),
+                QtCore.QPointF(13.5, 11),
+            )
+        elif self.kind == "columns":
+            painter.drawRect(QtCore.QRectF(2.5, 3, 11, 10))
+            painter.drawLine(QtCore.QLineF(6.3, 3, 6.3, 13))
+            painter.drawLine(QtCore.QLineF(9.7, 3, 9.7, 13))
+        else:  # density
+            painter.drawLine(QtCore.QLineF(2.5, 4, 13.5, 4))
+            painter.drawLine(QtCore.QLineF(2.5, 8, 13.5, 8))
+            painter.drawLine(QtCore.QLineF(2.5, 12, 13.5, 12))
+        painter.restore()
+
+    def clone(self):
+        """QIconEngine contract: an independent copy for cached icons."""
+        return _PaletteIconEngine(self.kind)
 
 
 class StatsToolbarController:
@@ -114,9 +128,16 @@ class StatsToolbarController:
         self.hidden_map: dict[str, bool] = {}
         self.density_comfortable = True
         self._count = -1
-        # user ruling: icons instead of text
-        for btn in (copyBtn, exportBtn, columnsBtn, densityBtn):
+        # user ruling: icons instead of text — palette-driven engines that
+        # follow the active theme
+        for btn, kind in (
+            (copyBtn, "copy"),
+            (exportBtn, "export"),
+            (columnsBtn, "columns"),
+            (densityBtn, "density"),
+        ):
             btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)  # pylint: disable=no-member
+            btn.setIcon(QtGui.QIcon(_PaletteIconEngine(kind)))
         # user report: a plain click on the chooser did nothing — QToolButton's
         # default popup mode is DelayedPopup (press-and-HOLD shows the menu)
         columnsBtn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)  # pylint: disable=no-member
@@ -285,11 +306,6 @@ class StatsToolbarController:
     def retranslate(self):
         """Re-set the code-built strings (called from the window's
         retranslate path after new translators install)."""
-        color = self.table.palette().color(QtGui.QPalette.ColorRole.WindowText)  # pylint: disable=no-member
-        self.copy_btn.setIcon(_toolbar_icon("copy", color))
-        self.export_btn.setIcon(_toolbar_icon("export", color))
-        self.columns_btn.setIcon(_toolbar_icon("columns", color))
-        self.density_btn.setIcon(_toolbar_icon("density", color))
         self.copy_btn.setToolTip(_tr("Copy selection as TSV"))
         self.copy_btn.setAccessibleName(_tr("Copy selection"))
         self.export_btn.setToolTip(_tr("Export selection to xlsx"))

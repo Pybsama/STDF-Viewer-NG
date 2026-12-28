@@ -417,3 +417,37 @@ def test_no_redundant_title_label(qapp):
     ctl, _table, _badge, _btns = _controller(qapp)
     assert not hasattr(ctl, "title_label")
     assert not hasattr(ctl, "setTitle")
+
+
+def test_icons_recolor_on_theme_change(qapp):
+    """User report: icons baked at startup stay light-theme ink on the dark
+    background. The icon engine must repaint with the CURRENT palette — a
+    theme switch recolors every glyph."""
+    ctl, _table, _badge, btns = _controller(qapp)
+    dark = QtGui.QPalette()
+    dark.setColor(QtGui.QPalette.ColorRole.WindowText, QtGui.QColor("#E7ECF3"))
+    dark.setColor(
+        QtGui.QPalette.ColorGroup.Disabled,
+        QtGui.QPalette.ColorRole.WindowText,
+        QtGui.QColor("#7C8797"),
+    )
+    dark.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor("#11151B"))
+    qapp.setPalette(dark)
+    try:
+        img = btns["copy"].icon().pixmap(32, 32).toImage()
+        bright = any(
+            img.pixelColor(x, y) == QtGui.QColor("#E7ECF3")
+            for y in range(32)
+            for x in range(32)
+        )
+        assert bright, "icon still painted with the old palette"
+        # disabled mode dims properly instead of vanishing on dark ground
+        img_dis = btns["copy"].icon().pixmap(32, 32, QtGui.QIcon.Mode.Disabled).toImage()
+        dim_ink = any(
+            img_dis.pixelColor(x, y) == QtGui.QColor("#7C8797")
+            for y in range(32)
+            for x in range(32)
+        )
+        assert dim_ink, "disabled icon must use the palette's Disabled text colour"
+    finally:
+        qapp.setPalette(QtGui.QPalette())
