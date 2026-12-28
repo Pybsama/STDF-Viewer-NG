@@ -47,6 +47,7 @@ registry — the generator decides which `write*` mixins run.
 | `theme.py` | The theme / workbook-scoped format factory. Formats are immutable — per-cell styling composes at write time; don't mutate a `Format`. |
 | `helpers.py` | Pure parsing / formula / chunking helpers; the cached-value engine mirrors the sheet formulas for previews. |
 | `dedup.py` | The optional "Hide re-measured DUTs" filter: keeps only the latest measurement per serial number, returns a drop-set of `(fid, dutIndex)` pairs. Touches no Rust core and no GUI. |
+| `selection.py` | The dialog↔engine contract data types: `ReportSelection` (one value per report section; every worksheet keys off it) and `dataChannel` (the worker↔progress-dialog thread handoff). Live engine-side so the engine never imports from the UI layer; `reportGenerator`/`signals` still sit in the dialog module (`deps/ui/dialogs/uic_stdExporter.py`) — moving them beside the engine is a named follow-up. |
 | `wafer_merge.py` | With re-measure-hide on, a real WAFER_ID measured in 2+ loaded files gets one extra **merged** worksheet: per-file payloads fused die-by-die, the latest file's result superseding the older ones. |
 
 Rename note: the matrix module's first name was `matrix.py` (records of

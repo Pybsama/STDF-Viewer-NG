@@ -745,7 +745,7 @@ class TestExporterButtonsDarkCleanup:
             parent.deleteLater()
 
     def test_next_button_returns_to_palette_aware_style(self, qapp):
-        from deps.ui.dialogs.uic_stdExporter import ReportSelection
+        from deps.exporter.selection import ReportSelection
 
         parent, exporter = self._exporter(qapp)
         try:

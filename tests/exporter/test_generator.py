@@ -16,7 +16,8 @@ from deps.SharedSrc import getSetting
 from deps.exporter.generator import ModernReportGenerator
 from deps.exporter.worksheets.file_info import file_temperatures_from_file_info
 from deps.exporter.worksheets.wafer_heat_map import WAFER_STACKED_LEGEND
-from deps.ui.dialogs.uic_stdExporter import ReportSelection, dataChannel, signals
+from deps.exporter.selection import ReportSelection, dataChannel
+from deps.ui.dialogs.uic_stdExporter import signals
 from tests.exporter.conftest import read_xml
 
 

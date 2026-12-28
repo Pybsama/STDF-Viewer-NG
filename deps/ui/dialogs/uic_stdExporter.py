@@ -26,7 +26,6 @@
 import io
 import logging
 import re
-from enum import IntEnum
 from itertools import product
 
 import numpy as np
@@ -41,6 +40,7 @@ from xlsxwriter import Workbook
 from xlsxwriter.worksheet import Worksheet
 
 from deps.exporter.dedup import compute_fid_ranks
+from deps.exporter.selection import ReportSelection, dataChannel
 from deps.SharedSrc import (
     FAIL_DUT_COLOR,
     LOG_NAME,
@@ -80,22 +80,6 @@ from deps.ui.forms.stdfViewer_loadingUI import Ui_loadingUI
 
 
 logger = logging.getLogger(LOG_NAME)
-
-
-class ReportSelection(IntEnum):
-    FileInfo = 0
-    DUT = 1
-    Trend = 2
-    Histo = 3
-    Bin = 4
-    Wafer = 5
-    Stat = 6
-    GDR_DTR = 7
-    PPQQ = 8
-    Correlation = 9
-    WaferHeatMap = 11  # fork(falbany): the stacked all-wafers heat map (modern-only)
-    TestCorrelation = 12  # fork(falbany): the Test Correlation Map (modern-only)
-    Overview = 13  # fork(falbany): the Report Overview first sheet (modern-only)
 
 
 class sv:
@@ -183,12 +167,6 @@ def write_row_col(sheet: Worksheet, row: int, col: int, dataL: list, cellFormat,
 
 def getMaxLength(lenList: list[int], dataList: list[str]) -> list[int]:
     return [max(w, len(d)) for w, d in zip(lenList, dataList, strict=False)]
-
-
-class dataChannel:
-    # for sharing data between threads
-    imageChannel = None
-    dataListChannel = None
 
 
 class signals(QtCore.QObject):

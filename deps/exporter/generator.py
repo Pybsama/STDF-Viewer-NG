@@ -75,6 +75,7 @@ from PyQt5 import QtCore
 from deps.exporter.charts import complete_chart_flags
 from deps.exporter.helpers import reorder_sheets_to_end
 from deps.exporter.overview import build_overview_spec, render_overview
+from deps.exporter.selection import ReportSelection, dataChannel
 from deps.exporter.theme import ModernTheme
 from deps.exporter.worksheets.bin_chart import BinChartMixin
 from deps.exporter.worksheets.dut_summary import DUTSummaryMixin
@@ -93,8 +94,6 @@ from deps.exporter.writer import (
 )
 from deps.SharedSrc import getSetting
 from deps.ui.dialogs.uic_stdExporter import (
-    ReportSelection,
-    dataChannel,
     reportGenerator,
     signals,
 )

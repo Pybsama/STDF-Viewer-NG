@@ -49,10 +49,10 @@ from deps.exporter.charts import (
     write_merged_headline,
 )
 from deps.exporter.contract import ReportHost
+from deps.exporter.selection import ReportSelection
 from deps.exporter.theme import TAB_COLOR_HEXES
 from deps.exporter.writer import FOOTER_TEXT
 from deps.SharedSrc import tab
-from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
 
 class BinChartMixin(ReportHost):

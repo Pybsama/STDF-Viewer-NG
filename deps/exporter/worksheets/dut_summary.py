@@ -50,6 +50,7 @@ from deps.exporter.helpers import (
     stat_cached,
     stat_formula_col,
 )
+from deps.exporter.selection import ReportSelection
 from deps.exporter.worksheets.test_statistics import (
     BASE_HEADERS,
     METADATA_ROWS,
@@ -63,7 +64,6 @@ from deps.exporter.worksheets.test_statistics import (
     _test_cells,
 )
 from deps.exporter.writer import render_dut_summary_sheet
-from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
 # Layout, transposed from the matrix (rows computed from the block lengths,
 # never hard-coded): the attribute block (the transposed BASE_HEADERS) on

@@ -19,7 +19,8 @@ from PyQt5.QtWidgets import QMessageBox
 
 from deps.DataInterface import DataInterface, apply_dut_exclusion
 from deps.SharedSrc import REC, SettingParams, calc_cpk
-from deps.ui.dialogs.uic_stdExporter import ReportSelection, stdfExporter
+from deps.exporter.selection import ReportSelection
+from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
 
 def test_modern_export_default_true():
@@ -119,7 +120,7 @@ def test_testsummary_enum_member_removed():
     # the fork-added member is gone (gap at 10 accepted — IntEnum needs
     # no contiguity, nothing persists members by value); Stat keeps its
     # upstream value 6
-    from deps.ui.dialogs.uic_stdExporter import ReportSelection
+    from deps.exporter.selection import ReportSelection
 
     assert not hasattr(ReportSelection, "TestSummary")
     assert ReportSelection.Stat == 6
@@ -212,7 +213,7 @@ def test_report_overview_round_trips():
 def test_overview_enum_member():
     # fork(falbany): the overview joins the fork enum range (11/12 taken, 10
     # stays the upstream gap)
-    from deps.ui.dialogs.uic_stdExporter import ReportSelection
+    from deps.exporter.selection import ReportSelection
 
     assert ReportSelection.Overview == 13
 
