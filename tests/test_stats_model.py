@@ -8,10 +8,18 @@ import os
 
 import numpy as np
 import pytest
+from PyQt5 import QtGui
+from PyQt5.QtCore import Qt
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from deps.SharedSrc import calc_cpk
+from deps.customizedQtClass import (
+    IDENTITY_LINE2_ROLE,
+    TestStatisticTableModel,
+    parse_identity,
+    prettify_segments,
+)
 
 
 def test_calc_cpk_returns_cp():
@@ -31,3 +39,94 @@ def test_calc_cpk_cp_nan_one_sided_or_nan_limits():
 def test_calc_cpk_cp_inf_zero_sigma():
     _m, _s, cp, _c = calc_cpk(0.0, 10.0, np.array([5.0, 5.0, 5.0]))
     assert np.isinf(cp)
+
+
+# ---------------------------------------------------------------------------
+# Task 2: identity parsing + synthesized Test column 0
+# ---------------------------------------------------------------------------
+
+
+def test_parse_identity_matches():
+    assert parse_identity("1136 / Head1 / All Sites / File0") == (
+        1136,
+        ["Head1", "All Sites", "File0"],
+    )
+    assert parse_identity("1136 / Head2 / Site3 / File1 / 125°C")[1] == [
+        "Head2",
+        "Site3",
+        "File1",
+        "125°C",
+    ]
+
+
+def test_parse_identity_rejects_non_stats_labels():
+    assert parse_identity("fid0 vs fid1") is None
+    assert parse_identity("Bin 1 - functional") is None
+    assert parse_identity("") is None
+
+
+def test_prettify_segments():
+    assert prettify_segments(["Head1", "All Sites", "File0", "125°C"]) == [
+        "Head 1",
+        "All Sites",
+        "File 0",
+        "125°C",
+    ]
+
+
+def _identity_model():
+    m = TestStatisticTableModel()
+    m.setContent([["sim3 ref", "V", "1", "2"], ["other test", "A", "3", "4"]])
+    m.setColumnCount(4)
+    m.setHHeader(["Test Name", "Unit", "Low Limit", "High Limit"])
+    m.setVHeader(["1136 / Head1 / All Sites / File0", "1137 / Head2 / Site3 / File1"])
+    return m
+
+
+def test_identity_mode_adds_column_zero():
+    m = _identity_model()
+    assert m.has_identity
+    assert m.columnCount() == 5
+
+
+def test_identity_col0_display_and_tooltip():
+    m = _identity_model()
+    i = m.index(0, 0)
+    assert m.data(i, Qt.ItemDataRole.DisplayRole) == "1136 · sim3 ref"
+    assert m.data(i, IDENTITY_LINE2_ROLE) == "Head 1 · All Sites · File 0"
+    assert m.data(i, Qt.ItemDataRole.ToolTipRole) == "1136 / Head1 / All Sites / File0"
+
+
+def test_identity_header_and_passthrough():
+    m = _identity_model()
+    assert m.headerData(0, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole) == "TEST"
+    assert m.headerData(1, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole) == "TEST NAME"
+    assert m.headerData(2, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole) == "UNIT"
+    # data columns shifted by one: view col 1 carries Test Name (data col 0),
+    # view col 2 carries Unit (data col 1)
+    assert m.data(m.index(0, 1), Qt.ItemDataRole.DisplayRole) == "sim3 ref"
+    assert m.data(m.index(0, 2), Qt.ItemDataRole.DisplayRole) == "V"
+
+
+def test_no_identity_keeps_legacy_shape():
+    m = TestStatisticTableModel()
+    m.setContent([["a", "b"]])
+    m.setColumnCount(2)
+    m.setHHeader(["Test Name", "Unit"])
+    m.setVHeader(["fid0 vs fid1"])
+    assert not m.has_identity
+    assert m.columnCount() == 2
+    assert m.data(m.index(0, 0), Qt.ItemDataRole.DisplayRole) == "a"
+    assert m.headerData(0, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole) == "TEST NAME"
+
+
+def test_fail_num_branch_survives_cpk_branch_retired():
+    m = TestStatisticTableModel()
+    m.setContent([["t", "V", "3", "1.2"]])
+    m.setColumnCount(4)
+    m.setHHeader(["Test Name", "Unit", "Fail Num", "Cpk"])
+    m.setVHeader(["1 / Head1 / All Sites"])  # parses -> identity mode, data columns shift by 1
+    m.setFailIndex(2)
+    assert m.columnCount() == 5
+    assert m.data(m.index(0, 3), Qt.ItemDataRole.BackgroundRole) == QtGui.QColor("#CC0000")
+    assert m.data(m.index(0, 4), Qt.ItemDataRole.BackgroundRole) is None

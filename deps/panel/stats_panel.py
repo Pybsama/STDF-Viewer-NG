@@ -58,12 +58,10 @@ class StatsPanelMixin:
             )
             HHeader = d["HHeader"]
             indexOfFail = HHeader.index("Fail Num")
-            indexOfCpk = HHeader.index("Cpk")
 
             self.tmodel.setContent(d["Rows"])
             self.tmodel.setColumnCount(len(HHeader))
-            self.tmodel.setFailCpkIndex(indexOfFail, indexOfCpk)
-            self.tmodel.setCpkThreshold(settings.gen.cpk_thrsh)
+            self.tmodel.setFailIndex(indexOfFail)
             self.tmodel.setHHeader(list(map(self.tr, HHeader)))
             self.tmodel.setVHeader(d["VHeader"])
 

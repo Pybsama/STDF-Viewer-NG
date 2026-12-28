@@ -24,6 +24,7 @@
 
 
 import contextlib
+import re
 from enum import IntEnum
 
 import numpy as np
@@ -778,30 +779,71 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
             return ""
 
 
+def parse_identity(label: str) -> "tuple[int, list[str]] | None":
+    """Parse a stats-table vertical-header label into (test_num, segments).
+
+    issue #70: the labels getTestStatistics builds are strictly
+    ``"test_num / HeadN / All Sites|SiteN[ / FileN][ / temp]"`` — every
+    segment is app-generated, so splitting on ``" / "`` is safe. Match only
+    that shape; anything else (correlation, bin/wafer labels) returns None
+    and the model stays in legacy single-line mode."""
+    parts = label.split(" / ")
+    if len(parts) < 2:
+        return None
+    if not parts[0].isdigit() or not parts[1].startswith("Head"):
+        return None
+    return int(parts[0]), parts[1:]
+
+
+_PRETTIFY_WORDY = re.compile(r"^([A-Za-z]+)(\d+)$")
+
+
+def prettify_segments(segments: "list[str]") -> "list[str]":
+    """Head1 -> Head 1, Site3 -> Site 3, File0 -> File 0; other segments
+    (All Sites, temperature labels) verbatim."""
+    out = []
+    for seg in segments:
+        m = _PRETTIFY_WORDY.match(seg)
+        out.append(f"{m.group(1)} {m.group(2)}" if m else seg)
+    return out
+
+
+# issue #70: per-row identity line 2 (the muted "Head 1 · All Sites · File 0"
+# segment of the synthesized Test column) travels under this custom role.
+IDENTITY_LINE2_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
 class TestStatisticTableModel(QtCore.QAbstractTableModel):
     """
     content: 2D list of strings, contains data like test num, cpk, etc.
+
+    issue #70: when the vertical-header labels match the stats shape, the
+    model enters identity mode — it synthesizes column 0 (the two-line
+    "num · name" Test cell) in front of the data columns, so the view gains
+    one column. BinWaferTableModel inherits but its labels never parse, so
+    it stays legacy-shaped; ``uppercase_headers`` is False there so the
+    Correlate headers ("Pearson r", …) keep their case.
     """
+
+    uppercase_headers = True
 
     def __init__(self):
         super().__init__()
         self.content = []
         self.hheader = []
         self.vheader = []
+        self._identity = []
         self.colLen = 0
         self.indexOfFail = 0
-        self.indexOfCpk = 0
-        self.cpkThreshold = 0.0
 
     def setContent(self, content: list):
         self.content = content
 
-    def setFailCpkIndex(self, failInd: int, CpkInd: int):
+    def setFailIndex(self, failInd: int):
+        # issue #70: low-Cpk cell colouring retired — the Cp/Cpk chip
+        # delegate owns that signal now; only the Fail-Num cell stays
+        # model-coloured.
         self.indexOfFail = failInd
-        self.indexOfCpk = CpkInd
-
-    def setCpkThreshold(self, threshold: float):
-        self.cpkThreshold = threshold
 
     def setColumnCount(self, colLen: int):
         self.colLen = colLen
@@ -811,65 +853,111 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
 
     def setVHeader(self, vheader: list):
         self.vheader = vheader
+        self._identity = [parse_identity(label) for label in vheader]
+
+    @property
+    def has_identity(self) -> bool:
+        return any(ident is not None for ident in self._identity)
+
+    def _dataCol(self, column: int) -> int:
+        """Map a view column to a content column (identity mode shifts by 1)."""
+        return column - 1 if self.has_identity else column
 
     def data(self, index: QModelIndex, role: int):
+        identity_col = self.has_identity and index.column() == 0
+        ident = self._identity[index.row()] if identity_col else None
         dataString = ""
         try:
-            dataString: str = self.content[index.row()][index.column()]
-        except IndexError:
+            if identity_col:
+                if ident is None:
+                    dataString = self.vheader[index.row()]
+                else:
+                    dataString = self.content[index.row()][0]
+            else:
+                dataString: str = self.content[index.row()][self._dataCol(index.column())]
+        except (IndexError, KeyError):
             return None
 
         if role == Qt.ItemDataRole.DisplayRole:
+            if identity_col and ident is not None:
+                return f"{ident[0]} · {dataString}"
             return dataString
+
+        if role == IDENTITY_LINE2_ROLE:
+            if identity_col and ident is not None:
+                return " · ".join(prettify_segments(ident[1]))
+            return None
+
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if identity_col:
+                return self.vheader[index.row()]
+            return None
 
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return Qt.AlignmentFlag.AlignCenter
 
-        if role == Qt.ItemDataRole.BackgroundRole:
-            if index.column() == self.indexOfFail and dataString != "0":
-                return QtGui.QColor(FAIL_DUT_COLOR)
-            if (
-                index.column() == self.indexOfCpk
-                and (dataString not in ["N/A", "∞"])
-                and float(dataString) < self.cpkThreshold
-            ):
-                return QtGui.QColor(UNKN_DUT_COLOR)
+        if role == Qt.ItemDataRole.BackgroundRole and (
+            not identity_col
+            and self._dataCol(index.column()) == self.indexOfFail
+            and dataString != "0"
+        ):
+            return QtGui.QColor(FAIL_DUT_COLOR)
 
-        if role == Qt.ItemDataRole.ForegroundRole:
-            if index.column() == self.indexOfFail and dataString != "0":
-                return QtGui.QColor(WHITE_COLOR)
-            if (
-                index.column() == self.indexOfCpk
-                and (dataString not in ["N/A", "∞"])
-                and float(dataString) < self.cpkThreshold
-            ):
-                return QtGui.QColor(WHITE_COLOR)
+        if role == Qt.ItemDataRole.ForegroundRole and (
+            not identity_col
+            and self._dataCol(index.column()) == self.indexOfFail
+            and dataString != "0"
+        ):
+            return QtGui.QColor(WHITE_COLOR)
 
         return None
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlags:
         try:
-            _ = self.content[index.row()][index.column()]
+            if self.has_identity and index.column() == 0:
+                _ = self.content[index.row()]
+            else:
+                _ = self.content[index.row()][self._dataCol(index.column())]
             return Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
-        except IndexError:
+        except (IndexError, KeyError):
             return Qt.ItemFlag.NoItemFlags
 
     def rowCount(self, parent=None) -> int:
         return len(self.content)
 
     def columnCount(self, parent=None) -> int:
-        return self.colLen
+        return self.colLen + 1 if self.has_identity else self.colLen
 
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = ...):
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if orientation == Qt.Orientation.Vertical:
+                try:
+                    return self.vheader[section]
+                except IndexError:
+                    return None
+            return None
+
         if role != Qt.ItemDataRole.DisplayRole:
             return None
 
-        header = self.hheader if orientation == Qt.Orientation.Horizontal else self.vheader
+        if orientation == Qt.Orientation.Vertical:
+            try:
+                return self.vheader[section]
+            except IndexError:
+                return ""
 
+        if self.has_identity:
+            if section == 0:
+                text = "Test"
+                return text.upper() if self.uppercase_headers else text
+            offset = 1
+        else:
+            offset = 0
         try:
-            return header[section]
+            text = self.hheader[section - offset]
         except IndexError:
             return ""
+        return text.upper() if self.uppercase_headers else text
 
 
 class BinWaferTableModel(TestStatisticTableModel):
@@ -879,6 +967,8 @@ class BinWaferTableModel(TestStatisticTableModel):
             use default background color,
             otherwise use HBIN or SBIN color stored in color_dict.
     """
+
+    uppercase_headers = False  # Correlate/bin/wafer headers keep their case
 
     def __init__(self):
         super().__init__()
