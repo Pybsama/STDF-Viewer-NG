@@ -1,0 +1,57 @@
+"""Structural pins for the MyWindow window split (issue #81).
+
+One test per landed mixin: the composition pin (MyWindow inherits the
+mixin), the absence of the moved ``def`` lines from STDF-Viewer.py, and
+the source-order wiring pins the upstream tests rely on. Pure
+source/import asserts — the offscreen Qt setup lives in conftest.
+"""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MAIN = ROOT / "STDF-Viewer.py"
+
+# deps/reporting.py — Task 1: every exporter bridge, verbatim (issue #81).
+REPORTING_MIXIN_METHODS = (
+    "_exportLatestExclusion",
+    "_exportResultExclusion",
+    "_exportResultMode",
+    "_exportFilterExclusion",
+    "_exportTemperatureExclusion",
+    "getTemperatureSelectionForReport",
+    "_exportKeepAll",
+    "_exportDutExclusion",
+    "_exportManualExclusions",
+    "getManualExclusionsForReport",
+    "getFileInfoForReport",
+    "getDUTSummaryForReport",
+    "getDutInfoForReport",
+    "getFileDatesForReport",
+    "getDatalogForReport",
+    "getImageBytesForReport",
+    "getTestStatisticForReport",
+)
+
+
+def _main_source():
+    return MAIN.read_text(encoding="utf-8")
+
+
+def _assert_wiring_pins_hold(source):
+    """The pinned method order in STDF-Viewer.py never leaves the entry
+    file: the three wiring pairs TestMainWindowWiring splits on keep
+    their source order after every mixin move."""
+    assert source.index("def __init__(self):") < source.index("def checkNewVersion(self):")
+    assert source.index("def changeLanguage(self") < source.index("def openNewFile(self")
+    assert source.index("def onExit(self") < source.index("def getDataInterface(self")
+
+
+class TestWindowSplit:
+    def test_mywindow_composes_reporting_mixin(self, main_window_module):
+        from deps.reporting import ReportingMixin
+
+        assert issubclass(main_window_module.MyWindow, ReportingMixin)
+        source = _main_source()
+        for name in REPORTING_MIXIN_METHODS:
+            assert f"def {name}(self" not in source
+        _assert_wiring_pins_hold(source)
