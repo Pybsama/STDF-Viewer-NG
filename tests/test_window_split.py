@@ -80,6 +80,22 @@ STATS_PANEL_MIXIN_METHODS = (
     "clearTestItemBG",
 )
 
+# deps/panel/charts_tabs.py — Task 5: the chart tabs, verbatim (issue #81).
+CHARTS_TABS_MIXIN_METHODS = (
+    "_cancelChartBuild",
+    "_startChartBuild",
+    "_updateChartBuildProgress",
+    "_addChartToLayout",
+    "_chartBuildSlice",
+    "_finishChartBuild",
+    "_stopChartBuild",
+    "genPlot",
+    "updateTabContent",
+    "onSelect",
+    "clearCurrentTab",
+    "clearAllContents",
+)
+
 
 def _main_source():
     return MAIN.read_text(encoding="utf-8")
@@ -128,5 +144,14 @@ class TestWindowSplit:
         assert issubclass(main_window_module.MyWindow, StatsPanelMixin)
         source = _main_source()
         for name in STATS_PANEL_MIXIN_METHODS:
+            assert f"def {name}(" not in source
+        _assert_wiring_pins_hold(source)
+
+    def test_mywindow_composes_charts_tabs_mixin(self, main_window_module):
+        from deps.panel.charts_tabs import ChartsTabsMixin
+
+        assert issubclass(main_window_module.MyWindow, ChartsTabsMixin)
+        source = _main_source()
+        for name in CHARTS_TABS_MIXIN_METHODS:
             assert f"def {name}(" not in source
         _assert_wiring_pins_hold(source)

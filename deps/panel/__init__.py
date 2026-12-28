@@ -5,8 +5,9 @@ text); this package exports the domain mixins it composes.
 """
 
 from deps.loader import LoaderMixin
+from deps.panel.charts_tabs import ChartsTabsMixin
 from deps.panel.data_tables import DataTablesMixin
 from deps.panel.stats_panel import StatsPanelMixin
 from deps.reporting import ReportingMixin
 
-__all__ = ["DataTablesMixin", "LoaderMixin", "ReportingMixin", "StatsPanelMixin"]
+__all__ = ["ChartsTabsMixin", "DataTablesMixin", "LoaderMixin", "ReportingMixin", "StatsPanelMixin"]
