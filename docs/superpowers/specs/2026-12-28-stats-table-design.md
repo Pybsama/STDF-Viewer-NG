@@ -389,3 +389,19 @@ Bin Summary, Wafer and Correlation join the stats-table language:
 - **Bin colour fills stay** (they carry meaning); no Cp/Cpk chips on this data.
   Correlation sorting is NOT in scope this round (the mockup's caret was
   aspirational) — a named follow-up.
+
+## Wafer counting-mode fix (2026-12-28, user-reported data divergence)
+
+The Wafer Map tab's stats table disagreed with the chart legend: the 2026-12-16
+parity ruling made the MAP and the xlsx sheets count each die once at its latest
+measurement (`dedupe_wafer_coords`), but `getWaferStatistics` kept counting every
+record. Fix: the stats row applies the same dedupe (default), with
+Total/Pass/Failed/Unknown classified over the deduped dies via `BIN_PF` (the
+exporter KPI rule); Superseded/Excluded stay record-level counts. A persisted
+Settings checkbox (`Wafer Statistics: Per die (latest measurement)`,
+`gen.wafer_stats_per_die`, default ON) restores the legacy all-measurements
+counting; the tooltip explains both modes. Scope: Wafer Map tab only — Bin
+Summary's chart and table both count DUT records, so they already agree.
+`getWaferStatistics`/`getBinStatistics` now also emit the `HHeader` line (fixed
+columns + the union of bins, bin names in `HHeaderTips`); their self-labelled
+`Rows` shapes are untouched for the exporter.

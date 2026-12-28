@@ -32,7 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two-line identity column, the rail and the unified row heights, with the bin
   colour fills kept — while the full-report xlsx export stays byte-identical (it
   never reads the on-screen tables). Density and hidden columns are session
-  settings; the toolbar strings re-translate with the language.
+  settings; the toolbar strings re-translate with the language. Wafer statistics
+  now count each die once at its latest measurement — matching the map legend and
+  the xlsx report — with a new "Wafer Statistics: Per die" Settings checkbox
+  restoring the legacy all-measurements counting for re-probed wafers.
 - **Correlation tab** (issue #54): the built-but-hidden Correlate view is now a
   real analysis tool — an interactive two-test value scatter with correlation
   statistics, the visual answer to "does this DC value track that AC value?".
