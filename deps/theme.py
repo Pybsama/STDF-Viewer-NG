@@ -201,9 +201,11 @@ APP_QSS = (
     # header, and its own toolbar strip. Row hairlines are delegate-painted
     # (the grid is off; Qt has no horizontal-only grid pen). Scoped to the
     # objectNames so every other table keeps the global look above.
-    # user ruling: the group box is the single frame — the table carries no
-    # border of its own (the double border read as two nested boxes)
-    "QTableView#dataTable { border: none; }"
+    # user ruling (round 3): the CONTAINER loses its frame, not the table —
+    # the group box goes frameless/transparent so the table's own global
+    # QTableView border + radius is the single frame
+    "QGroupBox#groupBox_stats { border: none; background-color: transparent;"
+    " margin-top: 0px; padding: 0px; }"
     "QTableView#dataTable { alternate-background-color: transparent; }"
     # user ruling: the stats header carries full text contrast (not the
     # muted mid) at semibold — WCAG-friendly in both themes
