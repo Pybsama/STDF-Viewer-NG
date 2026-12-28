@@ -103,6 +103,9 @@ class StatsPanelMixin:
         verticalHeader.setVisible(False)
         verticalHeader.setDefaultSectionSize(self.stats_toolbar_ctl.row_height())
         verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
+        # review wave I-3: the grid belongs to the stats tabs only — the
+        # delegates draw the hairlines there; bwmodel tabs keep Qt's grid
+        table.setShowGrid(False)
 
         self.stats_toolbar_ctl.setTitle(self.tr("Test Statistics"))
         self.stats_toolbar_ctl.setRowCount(self.tmodel.rowCount())
@@ -118,6 +121,7 @@ class StatsPanelMixin:
         table = self.ui.dataTable
         self._clearStatsColumnDelegates()
         table.setSortingEnabled(False)
+        table.setShowGrid(True)  # review wave I-3: the siblings keep today's grid
         # clearing the caret also emits sortIndicatorChanged — keep it from
         # clobbering the stored stats sort
         self._applying_sort = True

@@ -69,6 +69,7 @@ class DataTablesMixin:
             lambda: self.stats_toolbar_ctl.exportSelection(self)
         )
         self.ui.stats_density_btn.toggled.connect(self.stats_toolbar_ctl.setDensityComfortable)
+        self.ui.stats_density_btn.setChecked(True)  # checked = comfortable (issue #70)
         apply_stats_table_presentation(self.ui.dataTable)
         self.stats_toolbar_ctl.rebuildColumnMenu()
         self.stats_toolbar_ctl.retranslate()

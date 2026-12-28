@@ -233,3 +233,20 @@ def test_ftr_selection_chips_at_name_positions(host):
     assert isinstance(table.itemDelegateForColumn(8), StatsCpkDelegate)
     assert not isinstance(table.itemDelegateForColumn(6), StatsCpkDelegate)
     assert host.tmodel.columnCount() == 14
+
+
+def test_grid_flip_follows_tab_family(host):
+    """I-3: stats tabs hide the grid (delegates draw hairlines); bwmodel
+    tabs restore the default grid."""
+    from deps.customizedQtClass import StatsRowDelegate
+
+    host.ui.dataTable.setItemDelegate(StatsRowDelegate(host.ui.dataTable))
+    host.ui.tabControl.setCurrentIndex(int(tab.Info))
+    host.updateStatTableContent()
+    assert not host.ui.dataTable.showGrid()
+    host.ui.tabControl.setCurrentIndex(int(tab.Bin))
+    host.updateStatTableContent()
+    assert host.ui.dataTable.showGrid()
+    host.ui.tabControl.setCurrentIndex(int(tab.Info))
+    host.updateStatTableContent()
+    assert not host.ui.dataTable.showGrid()

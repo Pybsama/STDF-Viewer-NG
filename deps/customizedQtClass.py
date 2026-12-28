@@ -179,13 +179,16 @@ def paint_row_separator(painter, option: QtWidgets.QStyleOptionViewItem) -> None
 
 class StatsRowDelegate(StyleDelegateForTable_List):
     """issue #70: dataTable's default delegate — the shared selection
-    behaviour, text paint, then the row hairline. Only dataTable gets this
-    class; the four other views keep the plain base."""
+    behaviour, text paint, then the row hairline (review wave I-3: ONLY in
+    identity mode — the bwmodel tabs keep their default grid, per the
+    anti-goal that they never regress). Only dataTable gets this class; the
+    four other views keep the plain base."""
 
     def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
         self.applySelectionMix(option, index)
         QStyledItemDelegate.paint(self, painter, option, index)
-        paint_row_separator(painter, option)
+        if getattr(index.model(), "has_identity", False):
+            paint_row_separator(painter, option)
 
 
 class StatsIdentityDelegate(StyleDelegateForTable_List):

@@ -65,7 +65,9 @@ def _controller(qapp, model=None):
     title = QtWidgets.QLabel()
     badge = QtWidgets.QLabel()
     btns = {name: QtWidgets.QToolButton() for name in ("copy", "export", "columns", "density")}
+    btns["density"].setCheckable(True)  # the form makes it checkable
     ctl = StatsToolbarController(table, title, badge, btns["copy"], btns["export"], btns["columns"], btns["density"])
+    btns["density"].toggled.connect(ctl.setDensityComfortable)  # init_DataTable's wiring
     return ctl, table, title, badge, btns
 
 
@@ -87,7 +89,8 @@ def test_controller_badge_title_density(qapp):
     ctl.setTitle("Test Statistics")
     assert title.text() == "Test Statistics"
     assert ctl.row_height() == COMFORTABLE_ROW_HEIGHT == 34
-    assert btns["density"].isChecked() or True  # checkable button not forced
+    btns["density"].setChecked(True)  # the checked=comfortable contract
+    assert ctl.density_comfortable is True
     new_h = ctl.toggleDensity()
     assert new_h == COMPACT_ROW_HEIGHT == 28
     assert ctl.row_height() == 28
@@ -131,7 +134,10 @@ def test_export_selection_uses_full_rows(qapp, monkeypatch, tmp_path):
     captured = {}
     monkeypatch.setattr(st, "export_selection_xlsx", lambda path, headers, rows: captured.update(path=path, headers=headers, rows=rows))
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(tmp_path / "sel.xlsx"), "")))
-    ctl, _table, _t, _b, _btns = _controller(qapp)
+    ctl, table, _t, _b, _btns = _controller(qapp)
+    m = table.model()
+    for r in range(m.rowCount()):
+        table.selectionModel().select(m.index(r, 0), QtCore.QItemSelectionModel.SelectionFlag.Select | QtCore.QItemSelectionModel.SelectionFlag.Rows)
     ctl.exportSelection(None)
     assert captured["headers"][0] == "Test"
     assert captured["headers"][1:] == ["Test Name", "Unit", "Low Limit", "High Limit"]
@@ -139,6 +145,9 @@ def test_export_selection_uses_full_rows(qapp, monkeypatch, tmp_path):
     assert captured["rows"][0][1] == "sim3 ref"  # Test Name even while hidden
     ctl.seed_default_hidden(["Test Name"])
     ctl.apply_hidden_map()
+    m = table.model()
+    for r in range(m.rowCount()):
+        table.selectionModel().select(m.index(r, 0), QtCore.QItemSelectionModel.SelectionFlag.Select | QtCore.QItemSelectionModel.SelectionFlag.Rows)
     ctl.exportSelection(None)  # hidden column still exported
 
 
@@ -205,3 +214,97 @@ def test_stats_delegates_paint_row_separator(qapp):
         sep_img.pixelColor(x, 20) == base_img.pixelColor(x, 20) for x in range(0, 200, 5)
     )
     assert bottom_differs and above_equal
+
+
+# ---------------------------------------------------------------------------
+# Review fix wave (SHIP-AFTER-FIXWAVE): C-1 export crash on bwmodel tabs,
+# I-1 export ignores the selection, I-2 density default, I-3 grid/hairline
+# leak onto sibling tabs, I-4 invisible toolbar buttons.
+# ---------------------------------------------------------------------------
+
+
+def test_export_selection_on_bwmodel_tab(qapp, monkeypatch, tmp_path):
+    """C-1: BinWaferTableModel content cells are (display, bin, isHbin)
+    tuples — export must write DisplayRole STRINGS with the row labels,
+    never tuples (xlsxwriter raises on tuples today)."""
+    import deps.panel.stats_toolbar as st
+    from deps.customizedQtClass import BinWaferTableModel
+
+    captured = {}
+    monkeypatch.setattr(st, "export_selection_xlsx", lambda path, headers, rows: captured.update(path=path, headers=headers, rows=rows))
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(tmp_path / "sel.xlsx"), "")))
+    model = BinWaferTableModel()
+    model.setContent([[("Bin 1 — pass", 1, False), ("12,411", 1, False)]])
+    model.setColumnCount(2)
+    model.setHHeader(["Count", "Percent"])
+    model.setVHeader(["Hardware Bin / Head1 / All Sites"])
+    ctl, table, _t, _b, _btns = _controller(qapp, model)
+    table.selectionModel().select(model.index(0, 0), QtCore.QItemSelectionModel.SelectionFlag.Select)
+    ctl.exportSelection(None)
+    assert captured["headers"][0] == "Row"
+    assert captured["rows"][0][0] == "Hardware Bin / Head1 / All Sites"
+    assert all(isinstance(cell, str) for row in captured["rows"] for cell in row)
+    assert "Bin 1 — pass" in captured["rows"][0]
+
+
+def test_export_selection_writes_only_selected_rows(qapp, monkeypatch, tmp_path):
+    """I-1: the spec's acceptance is 'export selection writes the selected
+    rows' — unselected rows must not leak into the file; empty selection
+    no-ops without even a dialog."""
+    import deps.panel.stats_toolbar as st
+
+    captured = {}
+    monkeypatch.setattr(st, "export_selection_xlsx", lambda path, headers, rows: captured.update(path=path, headers=headers, rows=rows))
+    dialogs = []
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (dialogs.append(True) or (str(tmp_path / "sel.xlsx"), ""))))
+    ctl, table, _t, _b, _btns = _controller(qapp)
+    ctl.exportSelection(None)  # empty selection → no dialog, no write
+    assert not captured and not dialogs
+    m = table.model()
+    table.selectionModel().select(m.index(1, 0), QtCore.QItemSelectionModel.SelectionFlag.Select | QtCore.QItemSelectionModel.SelectionFlag.Rows)
+    ctl.exportSelection(None)
+    assert len(captured["rows"]) == 1
+    assert captured["rows"][0][0] == "1137 / Head2 / Site3 / File1"
+
+
+def test_density_button_checked_means_comfortable(qapp):
+    """I-2: checked = comfortable (plan) — the session starts comfortable
+    AND checked, so the first click flips to compact."""
+    ctl, _table, _t, _b, btns = _controller(qapp)
+    btns["density"].setChecked(True)  # init_DataTable's contract
+    assert ctl.density_comfortable is True and ctl.row_height() == 34
+    btns["density"].setChecked(False)
+    assert ctl.density_comfortable is False and ctl.row_height() == 28
+
+
+def test_row_hairline_only_in_identity_mode(qapp):
+    """I-3: the StatsRowDelegate hairline must NOT paint on bwmodel tabs —
+    their default grid stays (anti-goal: sibling tables regressing)."""
+    from deps.customizedQtClass import BinWaferTableModel, StatsRowDelegate
+
+    m = BinWaferTableModel()
+    m.setContent([[("Bin 1 — pass", 1, False), ("12,411", 1, False)]])
+    m.setColumnCount(2)
+    m.setHHeader(["Count", "Percent"])
+    m.setVHeader(["Hardware Bin / Head1 / All Sites"])
+    table = QtWidgets.QTableView()
+    table.setModel(m)
+    base_img = QImage(200, 34, QImage.Format_ARGB32)
+    base_img.fill(0x1A2029)
+    _paint_cell_local(base_img, StyleDelegateForTable_List(table), m, 0, 0)
+    row_img = QImage(200, 34, QImage.Format_ARGB32)
+    row_img.fill(0x1A2029)
+    _paint_cell_local(row_img, StatsRowDelegate(table), m, 0, 0)
+    assert row_img == base_img  # no hairline off the stats tabs
+
+
+def test_toolbar_buttons_have_visible_text(qapp):
+    """I-4: the buttons render blank (no icon, no text) — TextOnly style
+    with short translated labels."""
+    ctl, _table, _t, _b, btns = _controller(qapp)
+    assert btns["copy"].toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextOnly
+    ctl.retranslate()
+    assert btns["copy"].text() == "Copy"
+    assert btns["export"].text() == "Export"
+    assert btns["columns"].text() == "Columns"
+    assert btns["density"].text() == "Density"

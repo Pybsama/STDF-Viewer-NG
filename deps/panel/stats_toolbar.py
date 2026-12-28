@@ -70,6 +70,10 @@ class StatsToolbarController:
         self.density_comfortable = True
         self._count = -1
         self._title = ""
+        # review wave I-4: the buttons carry short TEXT labels — no icons
+        # ship with this design, and text-only keeps both themes legible
+        for btn in (copyBtn, exportBtn, columnsBtn, densityBtn):
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)  # pylint: disable=no-member
         self.retranslate()
 
     # -- labels ------------------------------------------------------------
@@ -94,36 +98,54 @@ class StatsToolbarController:
             QtWidgets.QApplication.clipboard().setText(text)
 
     def exportSelection(self, parent):
-        """Ask for a path, then write the FULL model rows to xlsx."""
+        """Ask for a path, then write the SELECTED rows' full model content
+        to xlsx (no-op without a selection — the dialog never opens)."""
         model = self.table.model()
         if model is None or model.rowCount() == 0:
+            return
+        selection = self.table.selectionModel()
+        wanted = sorted({idx.row() for idx in selection.selectedIndexes()}) if selection else []
+        if not wanted:
             return
         path, _filter = QFileDialog.getSaveFileName(
             parent, _tr("Export Selection"), "stats_selection.xlsx", _tr("Excel (*.xlsx)")
         )
         if not path:
             return
-        export_selection_xlsx(path, self._rawHeaders(model), self._fullRows(model))
+        export_selection_xlsx(path, self._rawHeaders(model), self._fullRows(model, wanted))
 
     @staticmethod
     def _rawHeaders(model) -> "list[str]":
-        """Raw-case labels: "Test" for the synthesized identity column, then
-        the model's own (untranslated, un-uppercased) header strings."""
+        """Labels for the exported sheet's header row: "Test" over the
+        identity column (stats model), "Row" over the bwmodel row-label
+        column, then the model's own header strings."""
         if getattr(model, "has_identity", False):
             return ["Test"] + list(model.hheader)
-        return list(model.hheader)
+        return ["Row"] + list(model.hheader)
 
     @staticmethod
-    def _fullRows(model) -> "list[list[str]]":
-        """Full content rows — identity label, Test Name and hidden columns
-        included — so a file artifact never silently loses data."""
+    def _fullRows(model, wanted_rows=None) -> "list[list[str]]":
+        """Full rows for the requested row indexes — identity label, Test
+        Name and hidden columns included, so a file artifact never silently
+        loses data. Stats models read their string content directly;
+        bwmodel cells are (display, bin, isHbin) TUPLES, so those go through
+        DisplayRole (xlsxwriter raises on tuples)."""
+        if wanted_rows is None:
+            wanted_rows = range(model.rowCount())
+        identity = getattr(model, "has_identity", False)
         rows = []
-        for r in range(model.rowCount()):
-            row = []
-            if getattr(model, "has_identity", False) and r < len(model.vheader):
-                row.append(model.vheader[r])
-            content_row = model.content[r] if r < len(model.content) else []
-            row.extend(content_row)
+        for r in wanted_rows:
+            if identity:
+                row = []
+                if r < len(model.vheader):
+                    row.append(model.vheader[r])
+                row.extend(model.content[r] if r < len(model.content) else [])
+            else:
+                label = model.headerData(r, Qt.Orientation.Vertical, int(Qt.ItemDataRole.DisplayRole))  # pylint: disable=no-member
+                row = [str(label) if label else ""]
+                for c in range(model.columnCount()):
+                    val = model.data(model.index(r, c), int(Qt.ItemDataRole.DisplayRole))  # pylint: disable=no-member
+                    row.append("" if val is None else str(val))
             rows.append(row)
         return rows
 
@@ -207,11 +229,15 @@ class StatsToolbarController:
         retranslate path after new translators install)."""
         self.copy_btn.setToolTip(_tr("Copy selection as TSV"))
         self.copy_btn.setAccessibleName(_tr("Copy selection"))
+        self.copy_btn.setText(_tr("Copy"))
         self.export_btn.setToolTip(_tr("Export selection to xlsx"))
         self.export_btn.setAccessibleName(_tr("Export selection"))
+        self.export_btn.setText(_tr("Export"))
         self.columns_btn.setToolTip(_tr("Choose columns"))
         self.columns_btn.setAccessibleName(_tr("Choose columns"))
+        self.columns_btn.setText(_tr("Columns"))
         self.density_btn.setToolTip(_tr("Toggle compact density"))
         self.density_btn.setAccessibleName(_tr("Toggle density"))
+        self.density_btn.setText(_tr("Density"))
         if self._count >= 0:
             self.badge_label.setText(_tr("%d rows") % self._count)
