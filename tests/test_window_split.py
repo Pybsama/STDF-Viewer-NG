@@ -53,5 +53,5 @@ class TestWindowSplit:
         assert issubclass(main_window_module.MyWindow, ReportingMixin)
         source = _main_source()
         for name in REPORTING_MIXIN_METHODS:
-            assert f"def {name}(self" not in source
+            assert f"def {name}(" not in source
         _assert_wiring_pins_hold(source)
