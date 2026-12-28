@@ -23,6 +23,7 @@ from deps.customizedQtClass import (
     TestStatisticTableModel,
 )
 from deps.DataInterface import DataInterface
+from deps.panel.stats_toolbar import StatsToolbarController
 from deps.SharedSrc import (
     DATALOG_QUERY,
     DUT_SUMMARY_QUERY,
@@ -49,6 +50,26 @@ class DataTablesMixin:
         self.bwmodel = BinWaferTableModel()
         self.ui.dataTable.setModel(self.tmodel)
         self.ui.dataTable.setItemDelegate(StyleDelegateForTable_List(self.ui.dataTable))
+        # issue #70: stats toolbar + table-wide presentation
+        self.stats_toolbar_ctl = StatsToolbarController(
+            self.ui.dataTable,
+            self.ui.stats_title,
+            self.ui.stats_count_badge,
+            self.ui.stats_copy_btn,
+            self.ui.stats_export_btn,
+            self.ui.stats_columns_btn,
+            self.ui.stats_density_btn,
+        )
+        self.ui.stats_copy_btn.clicked.connect(self.stats_toolbar_ctl.copySelection)
+        self.ui.stats_export_btn.clicked.connect(
+            lambda: self.stats_toolbar_ctl.exportSelection(self)
+        )
+        self.ui.stats_density_btn.toggled.connect(self.stats_toolbar_ctl.setDensityComfortable)
+        self.ui.dataTable.setShowGrid(True)
+        self.ui.dataTable.setGridStyle(Qt.PenStyle.Underline)  # horizontal hairlines only
+        self.ui.dataTable.horizontalHeader().setStretchLastSection(True)
+        self.stats_toolbar_ctl.rebuildColumnMenu()
+        self.stats_toolbar_ctl.retranslate()
         # datalog info table
         self.tmodel_datalog = DatalogSqlQueryModel(self, 13 if isMac else 10)
         self.proxyModel_tmodel_datalog = FileFilterProxyModel()

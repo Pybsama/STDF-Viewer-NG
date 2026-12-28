@@ -1,0 +1,207 @@
+"""Stats toolbar controller (issue #70): the strip above ``dataTable``.
+
+Owns the title/row-count labels, TSV copy, xlsx export of the selection,
+the name-keyed column-chooser state and the density toggle. Reads the
+table's model each time it acts — the stats panel swaps models per tab, so
+nothing is cached across refills.
+"""
+
+from PyQt5 import QtWidgets
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QFileDialog
+
+from deps.exporter.selection_export import export_selection_xlsx
+
+COMFORTABLE_ROW_HEIGHT = 34
+COMPACT_ROW_HEIGHT = 28
+
+
+def _tr(text: str) -> str:
+    return QtWidgets.QApplication.translate("stats_toolbar", text)
+
+
+def selection_to_tsv(selection_model, model) -> str:
+    """The selected cells as TSV (rows newline-joined, cells tab-joined),
+    exactly the text the user sees (WYSIWYG ``DisplayRole`` strings)."""
+    indexes = sorted(
+        selection_model.selectedIndexes(), key=lambda idx: (idx.row(), idx.column())
+    )
+    lines = []
+    parts: list[str] = []
+    current_row = None
+    for idx in indexes:
+        if current_row is not None and idx.row() != current_row:
+            lines.append("\t".join(parts))
+            parts = []
+        current_row = idx.row()
+        # astroid cannot introspect the PyQt5 enums (house pattern)
+        text = model.data(idx, int(Qt.ItemDataRole.DisplayRole))  # pylint: disable=no-member
+        parts.append(str(text) if text is not None else "")
+    if parts:
+        lines.append("\t".join(parts))
+    return "\n".join(lines)
+
+
+class StatsToolbarController:
+    """Behaviour behind the ``stats_toolbar`` form row (issue #70).
+
+    ``hidden_map`` is session-scoped and keyed by RAW header name — column
+    indexes shift between PTR/MPR/FTR header sets, names do not."""
+
+    def __init__(self, tableView, titleLabel, badgeLabel, copyBtn, exportBtn, columnsBtn, densityBtn):
+        self.table = tableView
+        self.title_label = titleLabel
+        self.badge_label = badgeLabel
+        self.copy_btn = copyBtn
+        self.export_btn = exportBtn
+        self.columns_btn = columnsBtn
+        self.density_btn = densityBtn
+        self.hidden_map: dict[str, bool] = {}
+        self.density_comfortable = True
+        self._count = -1
+        self._title = ""
+        self.retranslate()
+
+    # -- labels ------------------------------------------------------------
+    def setRowCount(self, n: int):
+        """Show the row count in the badge."""
+        self._count = n
+        self.badge_label.setText(_tr("%d rows") % n)
+
+    def setTitle(self, text: str):
+        """Set the strip title (per-tab: Test Statistics / Bin Summary / …)."""
+        self._title = text
+        self.title_label.setText(text)
+
+    # -- copy / export -----------------------------------------------------
+    def copySelection(self):
+        """Put the selected cells on the clipboard as TSV (no-op when empty)."""
+        selection = self.table.selectionModel()
+        if selection is None:
+            return
+        text = selection_to_tsv(selection, self.table.model())
+        if text:
+            QtWidgets.QApplication.clipboard().setText(text)
+
+    def exportSelection(self, parent):
+        """Ask for a path, then write the FULL model rows to xlsx."""
+        model = self.table.model()
+        if model is None or model.rowCount() == 0:
+            return
+        path, _filter = QFileDialog.getSaveFileName(
+            parent, _tr("Export Selection"), "stats_selection.xlsx", _tr("Excel (*.xlsx)")
+        )
+        if not path:
+            return
+        export_selection_xlsx(path, self._rawHeaders(model), self._fullRows(model))
+
+    @staticmethod
+    def _rawHeaders(model) -> "list[str]":
+        """Raw-case labels: "Test" for the synthesized identity column, then
+        the model's own (untranslated, un-uppercased) header strings."""
+        if getattr(model, "has_identity", False):
+            return ["Test"] + list(model.hheader)
+        return list(model.hheader)
+
+    @staticmethod
+    def _fullRows(model) -> "list[list[str]]":
+        """Full content rows — identity label, Test Name and hidden columns
+        included — so a file artifact never silently loses data."""
+        rows = []
+        for r in range(model.rowCount()):
+            row = []
+            if getattr(model, "has_identity", False) and r < len(model.vheader):
+                row.append(model.vheader[r])
+            content_row = model.content[r] if r < len(model.content) else []
+            row.extend(content_row)
+            rows.append(row)
+        return rows
+
+    # -- column chooser ----------------------------------------------------
+    def rebuildColumnMenu(self):
+        """Rebuild the checkable per-column menu from the CURRENT model; the
+        last visible column can never be unchecked (its action disables)."""
+        model = self.table.model()
+        if model is None:
+            return
+        menu = QtWidgets.QMenu(self.columns_btn)
+        raw_names = self._rawHeaders(model)
+        for col in range(model.columnCount()):
+            name = raw_names[col] if col < len(raw_names) else ""
+            display = model.headerData(col, int(Qt.ItemDataRole.DisplayRole))  # pylint: disable=no-member
+            act = QtWidgets.QAction(str(display) if display else name, menu)
+            act.setCheckable(True)
+            act.setChecked(not self.hidden_map.get(name, False))
+            act.toggled.connect(
+                lambda checked, col=col, name=name: self._onColumnToggled(col, name, checked)
+            )
+            menu.addAction(act)
+        self.columns_btn.setMenu(menu)
+        self._updateChooserGuard()
+
+    def _onColumnToggled(self, col: int, name: str, checked: bool):
+        self.hidden_map[name] = not checked
+        self.table.setColumnHidden(col, not checked)
+        self._updateChooserGuard()
+
+    def _updateChooserGuard(self):
+        """Disable the action of the ONLY visible column — hiding it would
+        leave nothing on screen."""
+        menu = self.columns_btn.menu()
+        if menu is None:
+            return
+        visible_actions = [act for act in menu.actions() if act.isChecked()]
+        only = len(visible_actions) == 1
+        for act in menu.actions():
+            act.setEnabled(not (only and act.isChecked()))
+
+    def seed_default_hidden(self, names: "list[str]"):
+        """Fill map keys ABSENT from it (a user choice always wins)."""
+        for name in names:
+            self.hidden_map.setdefault(name, True)
+
+    def apply_hidden_map(self):
+        """Re-apply the name-keyed map to the current model's columns."""
+        model = self.table.model()
+        if model is None:
+            return
+        raw_names = self._rawHeaders(model)
+        for col in range(model.columnCount()):
+            name = raw_names[col] if col < len(raw_names) else ""
+            self.table.setColumnHidden(col, bool(self.hidden_map.get(name, False)))
+        self._updateChooserGuard()
+
+    # -- density -----------------------------------------------------------
+    def row_height(self) -> int:
+        """The stats-table default row height for the current density."""
+        return COMFORTABLE_ROW_HEIGHT if self.density_comfortable else COMPACT_ROW_HEIGHT
+
+    def toggleDensity(self) -> int:
+        """Flip comfortable/compact and return the new row height."""
+        self.density_comfortable = not self.density_comfortable
+        return self.row_height()
+
+    def setDensityComfortable(self, comfortable: bool):
+        """Adopt the toggle button state."""
+        self.density_comfortable = bool(comfortable)
+
+    # -- misc --------------------------------------------------------------
+    def setButtonsEnabled(self, chooser: bool, density: bool):
+        """Chooser + density enablement per tab (Bin/Wafer disable both;
+        Correlate keeps the chooser but has no density rows of its own)."""
+        self.columns_btn.setEnabled(chooser)
+        self.density_btn.setEnabled(density)
+
+    def retranslate(self):
+        """Re-set the code-built strings (called from the window's
+        retranslate path after new translators install)."""
+        self.copy_btn.setToolTip(_tr("Copy selection as TSV"))
+        self.copy_btn.setAccessibleName(_tr("Copy selection"))
+        self.export_btn.setToolTip(_tr("Export selection to xlsx"))
+        self.export_btn.setAccessibleName(_tr("Export selection"))
+        self.columns_btn.setToolTip(_tr("Choose columns"))
+        self.columns_btn.setAccessibleName(_tr("Choose columns"))
+        self.density_btn.setToolTip(_tr("Toggle compact density"))
+        self.density_btn.setAccessibleName(_tr("Toggle density"))
+        if self._count >= 0:
+            self.badge_label.setText(_tr("%d rows") % self._count)

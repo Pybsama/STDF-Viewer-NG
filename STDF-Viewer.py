@@ -530,6 +530,8 @@ class MyWindow(FiltersPanelMixin, ChartsTabsMixin, StatsPanelMixin, DataTablesMi
         # sub-labels, search placeholder) are code-built, so retranslateUi
         # never reaches them; re-set them right after the dock titles
         self._retranslateFiltersPanel()
+        # fork(falbany): issue #70 — the stats toolbar's strings are code-built too
+        self.stats_toolbar_ctl.retranslate()
         # loader
         _app.installTranslator(self.loader.translator)
         # exporter
