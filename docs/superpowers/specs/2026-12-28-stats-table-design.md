@@ -1,0 +1,288 @@
+# Test Statistics table — tabular figures, two-line identity, sortable header, Cpk chip, toolbar
+
+Design for [issue #70](https://github.com/falbany/STDF-Viewer-NG/issues/70) (UI refresh P5),
+written 2026-12-28 after a brainstorming session. The numbers are the payload of this
+table, so alignment and density matter more than decoration. Target mockup:
+`docs/design/issues/p5-stats-table.png` on branch `docs/ui-refresh-issues` ("AFTER" panel).
+
+## Intent and why
+
+The stats table is the report card of the app, but it reads like a debug dump: decimal
+points drift because every cell is centred proportional text, four identity facts cram
+into one header string, nothing is sortable, the Cpk warning is a raw background colour
+with the number left to fend for itself, and the table needs a horizontal scrollbar at
+the default width. This design makes the numbers align vertically, gives each row a
+two-line identity, adds a sortable muted uppercase header, renders Cpk as a coloured
+chip that always prints its value, and puts a small toolbar (title, row count, copy,
+export, column chooser, density) above the table. The shared `dataTable` view keeps
+serving Bin Summary / Wafer / Correlation tabs correctly.
+
+## Goals / non-goals / anti-goals
+
+**Goals** (all seven items of issue #70):
+
+1. Right-aligned tabular figures for numeric columns; left-aligned text columns.
+2. Two-line identity cell (`1136 · sim3 ref` semibold / `Head 1 · All Sites · File 0`
+   muted, smaller) with the full string as tooltip.
+3. 28 px comfortable rows, 8 px horizontal cell padding, 1 px row separators instead of
+   zebra for this table.
+4. Uppercase small muted header, sortable with a caret, stable across re-selections.
+5. Cpk rendered as a chip (pass / amber / red) that always prints the number and honours
+   `cpk_thrsh`.
+6. Toolbar: title that follows the active tab, row-count badge, copy selection as TSV,
+   export selection to xlsx, column chooser, density toggle (comfortable/compact).
+7. Last column stretches: no dead space, no horizontal scrollbar at the default width.
+
+**Non-goals**: any change to the statistics themselves or to the issue-#30
+per-(file, temperature) row semantics; any change to full-report xlsx export output or
+its data path (the exporter keeps reading `DataInterface`, never the model); restyling
+the other tables (`datalogTable`, `dutInfoTable`, `rawDataTable`, `fileInfoTable`); the
+states/feedback scope of sibling issue #71 (empty states, focus rings, status bar); the
+stats dock's title bar; regenerating `transSrc.py` translation blobs (new `tr()` strings
+follow the established English-fallback precedent); a settings-dialog entry for density
+(session-only per "Decisions"); pinning a hard-coded font family for numeric cells.
+
+**Anti-goals** (failure even if it works): Bin/Wafer/Correlation tables regressing
+(canonical bin order scrambled, 35 px bin rows lost, horizontal header shown where
+hidden); sort desynchronising rows from their identity labels; exports changing bytes;
+the horizontal scrollbar returning for the default column set at the default window
+width; Cpk signalled by colour alone; the Fail-Num red marker or its white text
+regressing; new user-visible strings bypassing `tr()`/`retranslate()`.
+
+## Constraints
+
+- PyQt5, Qt5 enum naming (`Qt.AlignmentFlag.AlignRight`, `CursorShape` — not Qt6 names);
+  astroid cannot introspect the Qt enums, so any new E1101 needs a targeted inline
+  disable following house style.
+- Post window-split layout: the model and delegates live in `deps/customizedQtClass.py`
+  (`TestStatisticTableModel` at :781, `BinWaferTableModel` at :875,
+  `StyleDelegateForTable_List` at :55); the stats rendering lives in
+  `deps/panel/stats_panel.py` (`updateStatTableContent`); view/model wiring lives in
+  `deps/panel/data_tables.py` (`init_DataTable`); the table widget and its layout live in
+  the generated form `deps/ui/forms/stdfViewer_MainWindows.py` (`dataTable` inside
+  `groupBox_stats` / `verticalLayout_2`, ~:831–845). The issue's `STDF-Viewer.py` line
+  numbers are stale — its pointers map onto these files.
+- The generated form file is edited directly (established decision, #69 design): it is
+  de facto source; no `.ui` files exist in the repo.
+- The `dataTable` view is SHARED: stats tabs (Info/Trend/Histo/PPQQ) install
+  `TestStatisticTableModel` (`tmodel`); Correlate/Bin/Wafer install `BinWaferTableModel`
+  (`bwmodel`). Everything added must behave per-model, not per-view-only.
+- `updateStatTableContent` re-fills and re-installs the model on every selection change;
+  sort, hidden columns, density and badge must survive or be deliberately reset there.
+- All new user-visible strings go through `tr()` wired into the window's `retranslate()`
+  paths (English fallback in zh locale is the accepted precedent).
+- Header-case transform (uppercase) must be display-only: exports and tooltips keep the
+  original header strings.
+- Quality gates: ruff + pylint clean locally on every touched `deps/*.py` root module
+  (CI lint only covers `deps/exporter` and `deps/ui` — `customizedQtClass.py` and
+  `theme.py` are invisible to CI lint).
+- Changelog: one Unreleased entry, house style. Branch: `feat/ui-p5-stats-table`, cut
+  from `refactor/ui-dialogs` (PR #85) to avoid conflicting with its import moves; the PR
+  targets `refactor/ui-dialogs` and is retargeted to `main` after #85 merges.
+
+## Decisions already made
+
+User decisions (from the brainstorm; scope = "implement all" — items 1–7 including the
+full toolbar):
+
+- Full toolbar ships in this pass (title + badge + copy + export + column chooser +
+  density toggle), not deferred.
+- Zebra is dropped in favour of 1 px separators for this table (mockup AFTER shows flat
+  rows with hairlines); the global `alternate-background-color` QSS stays untouched for
+  every other view and is neutralised per-view for `dataTable`.
+- Sorting ships on the stats model only; Bin/Wafer/Correlate stay unsortable.
+- Export selection writes xlsx, reusing the exporter package's worksheet machinery over
+  the already-rendered model content (never re-queries `DataInterface`).
+- Branch/PR strategy as in Constraints.
+
+My calls (vetoable — say so during plan review and they change):
+
+- **Identity line 1 content**: `test_num · test_name` from the row's own data. The
+  mockup's `sim3 ref → Simule_3` suffix is read as illustrative filler, not a new data
+  source; the name shown is the same string the Test Name column shows.
+- **Identity label prettification**: line 2 normalises `Head1` → `Head 1`,
+  `Site3` → `Site 3`, `File0` → `File 0`, and appends the temperature segment verbatim
+  when the #30 split is active (`… · 125°C`). The raw un-normalised string is what the
+  tooltip shows.
+- **Parsing, not schema change**: the identity is parsed out of the existing
+  `" / "`-joined vertical-header strings at `setVHeader` time (every segment is
+  app-generated — the format is `"test_num / HeadN / All Sites|SiteN[ / FileN][ / temp]"`
+  from `DataInterface.getTestStatistics` :1227). Shape-matched (segment 0 numeric,
+  segment 1 `Head…`); anything else (correlation `fid0 vs fid1` labels, bin/wafer
+  headers) falls back to single-line rendering. No `DataInterface` change, so exports
+  cannot drift.
+- **Numeric font**: cells inherit the app font (`settings.gen.font`, default
+  JetBrains Mono — bundled). Tabular alignment comes from right-alignment + the mono
+  default; a user who picks a proportional font has opted out of pixel-perfect columns.
+  No font pinning.
+- **Numeric-column classification by untranslated header name**, computed per refresh in
+  `StatsPanelMixin` from `d["HHeader"]` (before `tr()`) and handed to the model as a set
+  of column indexes — MPR/FTR columns shift indexes, so nothing is hard-coded. Numeric:
+  Low Limit, High Limit, Fail Num, Cpk, Average, Median, St. Dev., Min, Max. Text/left:
+  Test Name, Unit, Pattern Name, PMR Index, Logical/Physical/Channel Name.
+- **In-model sort** (no proxy model): `TestStatisticTableModel.sort()` permutes content
+  rows AND their parsed identity labels in tandem; numeric-aware keys (`N/A`/`∞` sort
+  last in both directions, numbers compare as floats, text case-insensitively). A proxy
+  would break `StyleDelegateForTable_List`'s model-type dispatch and every direct
+  `model.content` consumer. `setSortingEnabled(True)` is toggled in
+  `updateStatTableContent` per active model; the current sort indicator is re-applied
+  after every refill so sorting survives re-selections.
+- **Cpk bands**: red `cpk < min(1.0, thrsh)`; amber `cpk < thrsh` (so amber occupies
+  `[min(1.0, thrsh), thrsh)` when `thrsh > 1.0` and vanishes when the user sets a
+  lenient threshold); neutral otherwise. A lenient `cpk_thrsh` is never overridden by
+  the hard 1.0 ceiling. `N/A` and `∞` render plain, no chip. Chip colours are new
+  constants in `deps/theme.py` as translucent tints over `palette(base)` (amber family
+  of `UNKN_DUT_COLOR` #FE7B00, red family of `FAIL_DUT_COLOR` #CC0000, a muted green for
+  the pass band per the mockup), legible in both themes; text stays palette-driven.
+- **Cpk cell treatment**: the whole-cell background colouring for low Cpk moves INTO the
+  chip (chip carries the colour; cell background returns to normal); the Fail-Num cell
+  keeps its existing background + white-text treatment untouched.
+- **Header styling**: uppercase + size via the `QHeaderView::section` QSS (scoped so
+  other headers keep today's look — `dataTable` gets a dedicated header class/selector);
+  muted colour from `palette(mid)` (a supported QSS role in this app's QSS, unlike the
+  tool-tip roles); uppercase transform applied in the model's `headerData`
+  (`DisplayRole` uppercases for latin strings; zh glyphs are unaffected by `.upper()`)
+  so sorting keys, tooltips and exports keep the original strings.
+- **Toolbar lives in the form** (`verticalLayout_2`, inserted above `dataTable`,
+  objectName `stats_toolbar` — house precedent of direct form edits), wired at runtime in
+  `init_DataTable`/`StatsPanelMixin`: semibold title label (`stats_title`) whose text
+  follows the active tab (Test Statistics / Correlation / Bin Summary / Wafer),
+  row-count badge (`stats_count_badge`, "N rows"), stretch, then copy / export / column
+  chooser / density tool buttons with `AccessibleName`s and tooltips.
+- **Copy**: the selected cell grid as TSV on the clipboard (rows newline-separated,
+  cells tab-separated); button disabled while selection is empty. Header row is not
+  included (exact selection only).
+- **Export selection**: file dialog defaulting to `stats_selection.xlsx`; writes one
+  sheet with the visible columns' headers (original case) + the selected rows, via the
+  `deps/exporter` worksheet helpers reading the model content — the full-report
+  exporter contract is untouched. Works for every tab's model.
+- **Column chooser**: a checkable-action menu rebuilt when headers change (per tab),
+  `setColumnHidden` per column; session-only, never persisted; at least one column
+  always visible (a last-visible action cannot be unchecked).
+- **Density toggle**: comfortable 28 px / compact 24 px default-section heights,
+  session-only, stats tabs only (bin/wafer keep 35 px, correlate keeps 25 px);
+  comfortable is the default each session.
+- **Sort indicator reset on model switch**: switching to a bwmodel tab clears the
+  indicator and disables sorting; switching back re-enables and re-applies the last
+  stats sort (kept in the mixin, not persisted).
+
+## The design
+
+### Model: `TestStatisticTableModel`
+
+- `setVHeader` parses each label into `(line1, line2, raw)` via the shape match above
+  and stores the parsed list alongside the raw list; a new pair of `UserRole`-based
+  roles (`IdentityLine1Role`, `IdentityLine2Role`) exposes the lines through
+  `headerData`, plus `Qt.ToolTipRole` → raw string. Unparsed labels return only
+  `DisplayRole` (single-line fallback everywhere).
+- `setNumericColumns(indexes: set[int])` drives `data()`'s `TextAlignmentRole`
+  (right+vcenter for numeric, left+vcenter otherwise) and `headerData`'s
+  `TextAlignmentRole` (same alignment per section — header labels sit over their
+  numbers' edge, as in the mockup).
+- `headerData` uppercases `DisplayRole` strings for this model only.
+- `sort(column, order)` as decided above; emits the appropriate layout-change signals.
+  `flags`/background/foreground behaviour untouched.
+- `BinWaferTableModel` inherits nothing new behaviourally: its labels never match the
+  identity shape; it gains no numeric-column set (all cells keep
+  `AlignCenter` today — leave bwmodel alignment centre, matching its button-like coloured
+  cells; only the stats model is re-aligned).
+
+### Header view: `StatsTableHeaderView(QHeaderView)`
+
+- Installed on `dataTable` in `init_DataTable` (replacing the default vertical header;
+  horizontal default stays).
+- `paintSection`: when the model serves identity roles for the logical index, paints
+  line 1 (semibold, app font, palette(text)) and line 2 (≈11 px, palette(mid)); else
+  falls through to `super().paintSection`. Elides line 1. Tooltip via `ToolTipRole`
+  headerData (or the subclass's own tooltip event if Qt's header tooltip path needs a
+  nudge — builder detail).
+- Vertical header keeps `setVisible(True)` on stats paths exactly as today; bin/wafer
+  paths unchanged (35 px rows, single-line labels through the same fallback).
+
+### Cpk chip delegate: `StatsCpkDelegate(StyleDelegateForTable_List)`
+
+- Subclasses the shared selection delegate so highlight mixing behaviour is preserved;
+  set per-column (`setItemDelegateForColumn(cpkIndex, …)`) only on the stats path
+  (re-installed each refresh since `cpkIndex` shifts with MPR/FTR; other columns keep
+  the view-level `StyleDelegateForTable_List`).
+- Paints the pill (rounded rect, tint fill from the band rule, value text centred,
+  palette-contrast text), then defers selection paint to the parent class. `N/A`/`∞`
+  pass through unchipped.
+- The model stops colouring the Cpk cell background (chip owns it); Fail-Num cell
+  colouring is untouched.
+
+### Toolbar and view wiring
+
+- Form: `stats_toolbar` QWidget strip above `dataTable` in `verticalLayout_2` with the
+  widgets from the decisions list; `objectName`s pinned for tests and QSS.
+- `deps/panel/data_tables.py` `init_DataTable`: install `StatsTableHeaderView`, build
+  toolbar buttons' behaviours (copy/export/chooser/density), connect
+  `horizontalHeader().sortIndicatorChanged` to the model's sort when sorting is enabled.
+- `deps/panel/stats_panel.py` `updateStatTableContent`: per branch — stats path sets
+  numeric columns, re-installs the chip delegate, enables sorting, re-applies the
+  stored sort, sets 28/24 px density, updates title ("Test Statistics") and badge;
+  correlate/bin/wafer paths disable sorting + clear the indicator, keep their heights
+  (25/35 px), and set their own title/badge; every path refreshes the chooser menu and
+  the row count.
+- QSS (`deps/theme.py` APP_QSS additions, scoped to `dataTable`/`stats_toolbar`):
+  transparent alternate-background, `gridline-color: palette(mid)` with
+  `Qt.Underline` grid style for horizontal-only hairlines, toolbar/badge/button
+  styling consistent with `QToolBar` idiom already in APP_QSS, sortable-header arrow
+  styling if the default caret needs it.
+
+### Export selection
+
+- New small helper (placement — `deps/exporter/` vs `deps/panel/` — is a builder call;
+  if it lands in `deps/exporter/`, CI lint covers it) that takes headers + selected rows
+  and writes a one-sheet xlsx via the existing writer helpers; toolbar handler gathers
+  `selectionModel()->selectedRows/columns`, resolves visible columns, and calls it.
+
+## What's left to the builder
+
+- Exact QSS values (chip tints per theme, header letter-spacing if any, caret look,
+  badge pill radius/padding) — legibility in light + dark themes is the gate.
+- `StatsTableHeaderView` paint internals (metrics, elide order, two-line baselines) and
+  the tooltip mechanism.
+- Sort key details (locale-aware collation if trivially available; stable tie-break by
+  original row index).
+- Toolbar icon set (reuse existing in-repo icons where present; otherwise Qt standard
+  icons or simple glyphs — no new binary assets required by this design).
+- Test file organisation (new `tests/test_stats_table.py` model/delegate/toolbar tests
+  in the offscreen style of `tests/conftest.py`; extend `tests/test_theme.py` for the
+  QSS additions).
+- Whether `headerData` uppercase is better painted in the header subclass than returned
+  by the model (either is acceptable; keep sorting keys and exports on raw strings).
+
+## Acceptance criteria
+
+From the issue, sharpened by the decisions above:
+
+- [ ] Numeric columns right-aligned; decimal points align vertically across rows with
+      the default (JetBrains Mono) font; text columns left-aligned; header labels align
+      to their column's edge.
+- [ ] Identity renders as two lines (semibold `num · name`, muted `Head/Sites/File/temp`
+      line), prettified spacing per decisions; full raw string in tooltip; stats-model
+      exports and full-report xlsx output unchanged (byte-identical content).
+- [ ] Row height 28 px comfortable / 24 px compact via the toolbar toggle, stats tabs
+      only; both readable; bin/wafer keep 35 px, correlate 25 px.
+- [ ] Header uppercase, small, muted; sortable with a visible direction caret on stats
+      tabs; sorting permutes rows WITH their identity labels; numeric-aware ordering
+      with `N/A`/`∞` last; sort survives re-selection and refreshes; Bin/Wafer/
+      Correlate tabs show no sorting and keep canonical order.
+- [ ] Cpk chip: three bands per the decided rule honouring `cpk_thrsh`, value always
+      printed, `N/A`/`∞` unchipped, legible in both themes; Fail-Num marker unchanged.
+- [ ] Copy puts the selected grid as TSV on the clipboard; export selection writes the
+      selected rows to a user-chosen xlsx without re-querying `DataInterface`; both
+      disabled/no-op sensibly with empty selection.
+- [ ] Column chooser hides/shows columns per tab, never hides the last visible column,
+      session-only.
+- [ ] Title + row-count badge track the active tab; badge counts model rows.
+- [ ] Last column stretches; no horizontal scrollbar for the default column set at the
+      default window width; dead space gone.
+- [ ] Bin/Wafer/Correlate tables remain correct (order, colours, heights, hidden
+      header); zebra still present on all other views.
+- [ ] New strings `tr()`-ed and `retranslate()`-covered; accessibility names on toolbar
+      buttons.
+- [ ] New offscreen pytest coverage (model parse/sort/alignment, chip bands, TSV
+      builder, chooser/density/badge wiring); suite green; ruff + pylint clean locally
+      on every touched root `deps/*.py` module; changelog entry in Unreleased.
