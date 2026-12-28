@@ -726,3 +726,53 @@ def test_first_column_has_a_generous_default_floor(qapp):
     qapp.processEvents()
     ctl.fit_first_column()
     assert table.columnWidth(0) >= StatsToolbarController.FIRST_COLUMN_MIN_WIDTH == 260
+
+
+# ---------------------------------------------------------------------------
+# Polish round: uniform Cp/Cpk chip precision (proposal 1) + the identity
+# scope line rendered in the palette's Disabled text ink (proposal 3).
+# ---------------------------------------------------------------------------
+
+
+def test_chip_text_uniform_precision():
+    from deps.customizedQtClass import StatsCpkDelegate as _S
+
+    assert _S._chip_text("5.37") == "5.37"      # already 2dp
+    assert _S._chip_text("2") == "2.00"         # padded — no counter-look
+    assert _S._chip_text("4.6") == "4.60"
+    assert _S._chip_text("1.2345") == "1.2345"  # higher precision preserved
+    assert _S._chip_text("-1.5") == "-1.50"
+
+
+def test_identity_scope_line_uses_disabled_ink(qapp):
+    """The scope line (line 2) renders in the palette's Disabled text ink —
+    one step brighter than palette(mid) in the dark theme, darker (more
+    contrast) in the light theme."""
+    m = _chip_model()
+    tall = QImage(220, 60, QImage.Format_ARGB32)
+    tall.fill(0xFF00FF)
+    opt = QtWidgets.QStyleOptionViewItem()
+    opt.rect = QtCore.QRect(0, 0, 220, 34)
+    opt.font = QtGui.QFont("Menlo", 10)
+    palette = QtGui.QPalette()
+    # make every ink unique so the assertion pins the RIGHT source
+    palette.setColor(QtGui.QPalette.ColorRole.Text, QtGui.QColor("#FF0000"))
+    palette.setColor(QtGui.QPalette.ColorRole.Mid, QtGui.QColor("#00FF00"))
+    palette.setColor(
+        QtGui.QPalette.ColorGroup.Disabled,
+        QtGui.QPalette.ColorRole.Text,
+        QtGui.QColor("#0000FF"),
+    )
+    opt.palette = palette
+    opt.state = QtWidgets.QStyle.StateFlag.State_Enabled
+    opt.widget = None
+    painter = QPainter(tall)
+    StatsIdentityDelegate(qapp).paint(painter, opt, m.index(0, 0))
+    painter.end()
+    blues = sum(
+        1
+        for y in range(18, 32)
+        for x in range(0, 220, 2)
+        if tall.pixelColor(x, y) == QtGui.QColor("#0000FF")
+    )
+    assert blues > 0, "scope line must render in the Disabled text ink"

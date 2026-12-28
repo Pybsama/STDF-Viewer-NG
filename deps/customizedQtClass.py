@@ -237,7 +237,15 @@ class StatsIdentityDelegate(StyleDelegateForTable_List):
         painter.setPen(opt.palette.color(QtGui.QPalette.ColorRole.Text))
         painter.drawText(rect.left(), top + fm1.ascent(), text1)
         painter.setFont(small)
-        painter.setPen(opt.palette.color(QtGui.QPalette.ColorRole.Mid))
+        # polish round: palette(mid) sat too close to the row background —
+        # the palette's Disabled text ink is one step brighter in the dark
+        # theme and darker (more contrast) in the light theme
+        painter.setPen(
+            opt.palette.color(
+                QtGui.QPalette.ColorGroup.Disabled,
+                QtGui.QPalette.ColorRole.Text,
+            )
+        )
         painter.drawText(rect.left(), top + line1_px + 2 + fm2.ascent(), text2)
         painter.restore()
         paint_row_separator(painter, option)
