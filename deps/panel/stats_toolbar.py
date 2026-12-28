@@ -74,7 +74,20 @@ class StatsToolbarController:
         # ship with this design, and text-only keeps both themes legible
         for btn in (copyBtn, exportBtn, columnsBtn, densityBtn):
             btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)  # pylint: disable=no-member
+        # user report: a plain click on the chooser did nothing — QToolButton's
+        # default popup mode is DelayedPopup (press-and-HOLD shows the menu)
+        columnsBtn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)  # pylint: disable=no-member
+        self.copy_btn.setEnabled(False)
+        self.export_btn.setEnabled(False)
         self.retranslate()
+
+    def updateCopyExportEnabled(self):
+        """Copy/export act on the selection — reflect it live (the stats
+        panel reconnects this after every setModel swap)."""
+        selection = self.table.selectionModel()
+        has = bool(selection is not None and selection.selectedIndexes())
+        self.copy_btn.setEnabled(has)
+        self.export_btn.setEnabled(has)
 
     # -- labels ------------------------------------------------------------
     def setRowCount(self, n: int):
@@ -160,9 +173,11 @@ class StatsToolbarController:
         raw_names = self._rawHeaders(model)
         for col in range(model.columnCount()):
             name = raw_names[col] if col < len(raw_names) else ""
-            display = model.headerData(col, int(Qt.ItemDataRole.DisplayRole))  # pylint: disable=no-member
-            act = QtWidgets.QAction(str(display) if display else name, menu)
+            # user report: the menu must read like the data — raw-case
+            # names ("Test Name"), never the header's uppercase display
+            act = QtWidgets.QAction(name or str(col), menu)
             act.setCheckable(True)
+            act.setToolTip(_tr("Check to show, uncheck to hide"))
             act.setChecked(not self.hidden_map.get(name, False))
             act.toggled.connect(
                 lambda checked, col=col, name=name: self._onColumnToggled(col, name, checked)

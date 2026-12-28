@@ -334,6 +334,7 @@ def _stats_host(corr_host):
         rebuildColumnMenu=lambda: None,
         apply_hidden_map=lambda: None,
         setButtonsEnabled=lambda *a: None,
+        updateCopyExportEnabled=lambda: None,
         columns_btn=types.SimpleNamespace(isEnabled=lambda: True),
         density_btn=types.SimpleNamespace(isEnabled=lambda: True),
     )

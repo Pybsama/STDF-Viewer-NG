@@ -280,10 +280,23 @@ class StatsPanelMixin:
             )
             verticalHeader.setDefaultSectionSize(35)
 
-        # resize table cell by its contents
-        horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)  # pylint: disable=no-member
+        # user report: columns were locked — ResizeToContents re-ran on every
+        # refresh. Auto-size ONCE per column-set change, then hand control
+        # back: Interactive keeps the user's drags across refills.
+        if horizontalHeader.count() != getattr(self, "_autosized_col_count", -1):
+            horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)  # pylint: disable=no-member
+            horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)  # pylint: disable=no-member
+            self._autosized_col_count = horizontalHeader.count()
         # set min size to avoid "compressed" cells
         horizontalHeader.setMinimumSectionSize(80)
+        # copy/export act on the selection — setModel recreates the
+        # selection model, so reconnect + refresh the enablement each time
+        selection = self.ui.dataTable.selectionModel()
+        if selection is not None:
+            selection.selectionChanged.connect(  # pylint: disable=no-member
+                lambda *_: self.stats_toolbar_ctl.updateCopyExportEnabled()
+            )
+        self.stats_toolbar_ctl.updateCopyExportEnabled()
 
     def isTestFail(self, selected_string: str) -> str:
         testTuple = parseTestString(selected_string, False)

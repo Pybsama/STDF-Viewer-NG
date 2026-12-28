@@ -33,7 +33,12 @@ def test_export_selection_xlsx_roundtrip(tmp_path):
 # Task 6: TSV builder, toolbar controller, form widgets
 # ---------------------------------------------------------------------------
 
-from deps.customizedQtClass import StatsRowDelegate, StyleDelegateForTable_List, TestStatisticTableModel
+from deps.customizedQtClass import (
+    StatsIdentityDelegate,
+    StatsRowDelegate,
+    StyleDelegateForTable_List,
+    TestStatisticTableModel,
+)
 from deps.panel.stats_toolbar import COMFORTABLE_ROW_HEIGHT, COMPACT_ROW_HEIGHT, StatsToolbarController, selection_to_tsv
 from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtCore import Qt
@@ -308,3 +313,64 @@ def test_toolbar_buttons_have_visible_text(qapp):
     assert btns["export"].text() == "Export"
     assert btns["columns"].text() == "Columns"
     assert btns["density"].text() == "Density"
+
+
+# ---------------------------------------------------------------------------
+# User-reported launch-testing fixes: resizable columns (Interactive after
+# one auto-size), Columns button opens its menu on a plain click
+# (DelayedPopup needs press-and-hold), copy/export reflect selection
+# enablement, and the identity delegate fits its two lines inside the row.
+# ---------------------------------------------------------------------------
+
+
+def test_columns_button_opens_menu_on_plain_click(qapp):
+    ctl, _table, _t, _b, btns = _controller(qapp)
+    assert (
+        btns["columns"].popupMode()
+        == QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
+    )
+
+
+def test_copy_export_enabled_follow_selection(qapp):
+    ctl, table, _t, _b, btns = _controller(qapp)
+    ctl.updateCopyExportEnabled()
+    assert not btns["copy"].isEnabled() and not btns["export"].isEnabled()
+    m = table.model()
+    table.selectionModel().select(m.index(0, 0), QtCore.QItemSelectionModel.SelectionFlag.Select)
+    ctl.updateCopyExportEnabled()
+    assert btns["copy"].isEnabled() and btns["export"].isEnabled()
+
+
+def test_identity_delegate_fits_two_lines_in_row(qapp):
+    """With a large app font the two lines must still fit the row rect —
+    no ink below the cell (the overflow collided with the next row)."""
+    m = _toolbar_model()
+    tall = QImage(220, 60, QImage.Format_ARGB32)
+    tall.fill(0xFF00FF)
+    big = QtGui.QFont("Menlo", 13)  # deliberately too large for 34 px
+    opt2 = QtWidgets.QStyleOptionViewItem()
+    opt2.rect = QtCore.QRect(0, 0, 220, 34)
+    opt2.font = big
+    opt2.palette = QtGui.QPalette()
+    opt2.state = QtWidgets.QStyle.StateFlag.State_Enabled
+    opt2.widget = None
+    painter = QPainter(tall)
+    StatsIdentityDelegate(qapp).paint(painter, opt2, m.index(0, 0))
+    painter.end()
+    below = [tall.pixelColor(x, y).rgba() for y in range(36, 60) for x in range(0, 220, 4)]
+    assert all(c == 0xFF00FF for c in below), "identity paint leaked below the row"
+
+
+def test_column_menu_labels_are_readable(qapp):
+    """User report: the chooser works but is not intuitive — the labels were
+    the header's UPPERCASE display strings. The menu now shows the raw-case
+    names (title case, like the exports) under a hint section."""
+    ctl, _table, _t, _b, btns = _controller(qapp)
+    ctl.rebuildColumnMenu()
+    menu = btns["columns"].menu()
+    actions = [a for a in menu.actions() if not a.isSeparator()]
+    texts = [a.text() for a in actions]
+    assert texts[:3] == ["Test", "Test Name", "Unit"]  # NOT "TEST NAME"/"UNIT"
+    checkable = [a for a in actions if a.isCheckable()]
+    assert len(checkable) == 5
+    assert checkable[0].toolTip()  # each item carries a hint

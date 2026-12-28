@@ -250,3 +250,17 @@ def test_grid_flip_follows_tab_family(host):
     host.ui.tabControl.setCurrentIndex(int(tab.Info))
     host.updateStatTableContent()
     assert not host.ui.dataTable.showGrid()
+
+
+def test_columns_interactive_after_autosize(host):
+    """User report: columns were locked — ResizeToContents ran on every
+    refresh. Now one auto-size per column-set change, then Interactive so
+    user drags survive."""
+    from PyQt5.QtWidgets import QHeaderView
+
+    host.ui.tabControl.setCurrentIndex(int(tab.Info))
+    host.updateStatTableContent()
+    assert host.ui.dataTable.horizontalHeader().sectionResizeMode(1) == QHeaderView.ResizeMode.Interactive
+    host.ui.tabControl.setCurrentIndex(int(tab.Bin))
+    host.updateStatTableContent()
+    assert host.ui.dataTable.horizontalHeader().sectionResizeMode(1) == QHeaderView.ResizeMode.Interactive

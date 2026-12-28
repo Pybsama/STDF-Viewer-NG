@@ -196,39 +196,42 @@ class StatsIdentityDelegate(StyleDelegateForTable_List):
 
     Line 1 (``num · name``) semibold in palette(text); line 2 (the muted
     ``Head 1 · All Sites · File 0`` segments from IDENTITY_LINE2_ROLE) one
-    step smaller in palette(mid). Both elided; compact rows (option rect
-    below 30 px) tighten the leading instead of dropping line 2."""
-
-    COMPACT_ROW_HEIGHT = 30
+    step smaller in palette(mid). Both lines are SIZED FROM THE ROW: pixel
+    fonts derived from the rect height (user report — point-size fonts at
+    large app-font settings overflowed the 34 px row and collided with the
+    next row), the layout is vertically centred, and the paint is clipped
+    to the cell."""
 
     def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
         opt = _paintCellBackdrop(self, painter, option, index)
         line1 = index.data(Qt.ItemDataRole.DisplayRole) or ""
         line2 = index.data(IDENTITY_LINE2_ROLE) or ""
-        compact = opt.rect.height() < self.COMPACT_ROW_HEIGHT
-        rect = opt.rect.adjusted(8, 2, -8, -2)
 
+        inner = opt.rect.height() - 2
+        line1_px = max(9, round(inner * 0.58))
+        line2_px = max(7, inner - line1_px - 2)
         font1 = QtGui.QFont(opt.font)
+        font1.setPixelSize(line1_px)
         font1.setWeight(QtGui.QFont.DemiBold)
-        fm1 = QtGui.QFontMetrics(font1)
         small = QtGui.QFont(opt.font)
-        small.setPointSizeF(max(opt.font.pointSizeF() - 2.0, 7.0))
+        small.setPixelSize(line2_px)
+        fm1 = QtGui.QFontMetrics(font1)
         fm2 = QtGui.QFontMetrics(small)
-        leading = 1 if compact else 2
 
         elide = Qt.TextElideMode.ElideRight
+        rect = opt.rect.adjusted(8, 0, -8, 0)
         text1 = fm1.elidedText(line1, elide, rect.width())
         text2 = fm2.elidedText(line2, elide, rect.width())
 
         painter.save()
-        y = rect.top()
+        painter.setClipRect(opt.rect)
+        top = opt.rect.top() + (opt.rect.height() - line1_px - 2 - line2_px) // 2
         painter.setFont(font1)
         painter.setPen(opt.palette.color(QtGui.QPalette.ColorRole.Text))
-        painter.drawText(rect.left(), y + fm1.ascent(), text1)
-        y += fm1.height() + leading
+        painter.drawText(rect.left(), top + fm1.ascent(), text1)
         painter.setFont(small)
         painter.setPen(opt.palette.color(QtGui.QPalette.ColorRole.Mid))
-        painter.drawText(rect.left(), y + fm2.ascent(), text2)
+        painter.drawText(rect.left(), top + line1_px + 2 + fm2.ascent(), text2)
         painter.restore()
         paint_row_separator(painter, option)
 
