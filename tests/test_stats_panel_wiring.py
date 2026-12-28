@@ -174,9 +174,13 @@ def test_stats_branch_installs_everything(host):
 
 
 def test_bin_branch_clears_stats_treatment(host):
+    host.ui.tabControl.setCurrentIndex(int(tab.Info))
+    host.updateStatTableContent()
+    assert not host.stats_toolbar_ctl.rail.isHidden()
     host.ui.tabControl.setCurrentIndex(int(tab.Bin))
     host.updateStatTableContent()
     table = host.ui.dataTable
+    assert host.stats_toolbar_ctl.rail.isHidden()  # E ruling: stats tabs only
     assert not table.isSortingEnabled()
     assert not table.verticalHeader().isHidden()  # explicitly shown (window itself never shown)
     assert not host.stats_toolbar_ctl.columns_btn.isEnabled()
@@ -191,6 +195,7 @@ def test_correlate_keeps_chooser_disables_density(host):
     host.ui.tabControl.setCurrentIndex(int(tab.Correlate))
     host.updateStatTableContent()
     table = host.ui.dataTable
+    assert host.stats_toolbar_ctl.rail.isHidden()
     assert not table.isSortingEnabled()
     assert not table.verticalHeader().isHidden()  # explicitly shown (window itself never shown)
     assert host.stats_toolbar_ctl.columns_btn.isEnabled()

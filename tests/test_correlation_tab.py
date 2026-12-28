@@ -337,6 +337,7 @@ def _stats_host(corr_host):
         updateCopyExportEnabled=lambda: None,
         columns_btn=types.SimpleNamespace(isEnabled=lambda: True),
         density_btn=types.SimpleNamespace(isEnabled=lambda: True),
+        rail=types.SimpleNamespace(setVisible=lambda *_: None),
     )
     for name, fn in vars(StatsPanelMixin).items():
         if name.startswith("_render") or name == "_clearStatsColumnDelegates":

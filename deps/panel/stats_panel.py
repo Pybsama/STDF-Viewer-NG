@@ -106,6 +106,9 @@ class StatsPanelMixin:
         verticalHeader.setVisible(False)
         verticalHeader.setDefaultSectionSize(self.stats_toolbar_ctl.row_height())
         verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
+        # E ruling: the rail belongs to the row-dense stats table only — on
+        # the sparse bwmodel tabs it reads as a grey stripe down dead space
+        self.stats_toolbar_ctl.rail.setVisible(True)
         # review wave I-3: the grid belongs to the stats tabs only — the
         # delegates draw the hairlines there; bwmodel tabs keep Qt's grid
         table.setShowGrid(False)
@@ -123,6 +126,7 @@ class StatsPanelMixin:
         table = self.ui.dataTable
         self._clearStatsColumnDelegates()
         table.setSortingEnabled(False)
+        self.stats_toolbar_ctl.rail.setVisible(False)  # sparse tabs: no rail
         table.setShowGrid(True)  # review wave I-3: the siblings keep today's grid
         # clearing the caret also emits sortIndicatorChanged — keep it from
         # clobbering the stored stats sort
