@@ -271,12 +271,13 @@ class StatsPanelMixin:
                     result_dropped=resExcl,
                     manual_dropped=manExcl,
                 )
-            headers, header_tips, bare_rows = bw_bare_table(d["Rows"])
+            headers = d["HHeader"]
+            _tips, bare_rows = bw_bare_table(d["Rows"], headers)[1:]
             identity_label = "Bin" if tabType == tab.Bin else "Wafer"
             self.bwmodel.setContent(bare_rows)
             self.bwmodel.setColumnCount(len(headers))
             self.bwmodel.setHHeader([identity_label] + headers)
-            self.bwmodel.setHeaderTips([""] + header_tips)
+            self.bwmodel.setHeaderTips([""] + d.get("HHeaderTips", [""] * len(headers)))
             self.bwmodel.setVHeader(d["VHeader"])
             self.bwmodel.setColorDict(settings.color.hbin_colors, settings.color.sbin_colors)
 

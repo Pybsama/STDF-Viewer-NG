@@ -1303,6 +1303,9 @@ class DataInterface:
         """
         ## VHeader
         vHeaderLabels = []
+        ## v2 ruling (issue #70): the header line — fixed columns + bins
+        binColumns = []
+        binTips = []
         ## Rows
         rowList = []
         ## maxLen
@@ -1392,6 +1395,9 @@ class DataInterface:
                         continue
                     bin_name = binInfoDict.get(bin_num, {}).get("BIN_NAME", "NO NAME")
                     percent = 100 * bin_cnt / totalBinCnt
+                    if f"Bin {bin_num}" not in binColumns:
+                        binColumns.append(f"Bin {bin_num}")
+                        binTips.append(bin_name)
                     item = (
                         f'"{bin_name}"\nBin {bin_num}: {percent:.1f}%',
                         bin_num,
@@ -1401,7 +1407,13 @@ class DataInterface:
                 rowList.append(row)
                 maxLen = max(maxLen, len(row))
 
-        return {"VHeader": vHeaderLabels, "Rows": rowList, "maxLen": maxLen}
+        return {
+            "VHeader": vHeaderLabels,
+            "HHeader": BW_FIXED_COLUMNS + binColumns,
+            "HHeaderTips": [""] * len(BW_FIXED_COLUMNS) + binTips,
+            "Rows": rowList,
+            "maxLen": maxLen,
+        }
 
     def getWaferStatistics(
         self,
@@ -1429,6 +1441,11 @@ class DataInterface:
         rowList = []
         ## maxLen
         maxLen = 0
+        ## v2 ruling (issue #70): the header line — fixed columns, then the
+        ## wafer-info columns present in this data, then the union of bins
+        infoColumns = []
+        binColumns = []
+        binTips = []
         use_records = (
             dut_exclusion is not None
             or include_superseded
@@ -1477,6 +1494,34 @@ class DataInterface:
                     result_dropped=result_dropped,
                     manual_dropped=manual_dropped,
                 )
+            # issue #70 (user report): per-die mode — the wafer stats table
+            # must agree with the map legend and the xlsx report, which count
+            # each die ONCE at its latest measurement (2026-12-16 parity
+            # ruling). Total/Pass/Failed/Unknown classify the DEDUPED dies
+            # via BIN_PF; Superseded/Excluded stay record-level counts.
+            if getSetting().gen.wafer_stats_per_die:
+                coordsDict = dedupe_wafer_coords(coordsDict)
+                pf_buckets = {"P": 0, "F": 0}
+                unknown_dies = 0
+                for sbin, xy in coordsDict.items():
+                    cat = str(self.SBIN_dict.get(sbin, {}).get("BIN_PF", "")).strip().upper()
+                    xs = xy.get("x")
+                    dies = 0 if xs is None else len(xs)
+                    if cat == "P":
+                        pf_buckets["P"] += dies
+                    elif cat == "F":
+                        pf_buckets["F"] += dies
+                    else:
+                        unknown_dies += dies
+                # the fetchers may return fewer than 5 buckets (the legacy
+                # zip is strict=False) — pad the record-level tail safely
+                counts = (
+                    pf_buckets["P"],
+                    pf_buckets["F"],
+                    unknown_dies,
+                    counts[3] if len(counts) > 3 else 0,
+                    counts[4] if len(counts) > 4 else 0,
+                )
             totalDies = sum([len(xyDict["x"]) for xyDict in coordsDict.values()])
             row = []
             # add yield and dut counts in the row
@@ -1493,6 +1538,8 @@ class DataInterface:
             for k in ["WAFER_ID", "FABWF_ID", "FRAME_ID", "MASK_ID"]:
                 v = self.waferInfoDict[(waferIndex, fid)].get(k, "")
                 if v != "":
+                    if k not in infoColumns:
+                        infoColumns.append(k)
                     row.append((f"{k}: {v}", -1, False))
             # soft bin only
             for sbin_num in sorted(coordsDict.keys()):
@@ -1500,6 +1547,9 @@ class DataInterface:
                 if sbin_cnt == 0:
                     continue
                 sbin_name = self.SBIN_dict.get(sbin_num, {}).get("BIN_NAME", "NO NAME")
+                if f"Bin{sbin_num}" not in binColumns:
+                    binColumns.append(f"Bin{sbin_num}")
+                    binTips.append(sbin_name)
                 item = (
                     f"{sbin_name}\nBin{sbin_num}: {100 * sbin_cnt / totalDies:.1f}%",
                     sbin_num,
@@ -1509,7 +1559,15 @@ class DataInterface:
             rowList.append(row)
             maxLen = max(maxLen, len(row))
 
-        return {"VHeader": vHeaderLabels, "Rows": rowList, "maxLen": maxLen}
+        return {
+            "VHeader": vHeaderLabels,
+            "HHeader": BW_FIXED_COLUMNS + infoColumns + binColumns,
+            "HHeaderTips": [""] * len(BW_FIXED_COLUMNS)
+            + [""] * len(infoColumns)
+            + binTips,
+            "Rows": rowList,
+            "maxLen": maxLen,
+        }
 
     def getTrendChartData(
         self,
@@ -2045,6 +2103,15 @@ def stacked_report_payload(map_data: dict, selectSites: list, selectFiles: list)
     ]
     map_data.setdefault("Info", (1.0, "", False, False, "Stacked Wafer Map", list(selectSites)))
     return {"rows": rows, "map": map_data}
+
+
+# v2 ruling (issue #70): the fixed leading columns of the bin/wafer
+# self-labelled cells, in canonical display order; per-bin and per-wafer-id
+# columns follow in first-seen order (see getBinStatistics/getWaferStatistics
+# "HHeader" — the display layer strips the labels into bare values)
+BW_FIXED_COLUMNS = [
+    "Yield", "Total", "Pass", "Failed", "Unknown", "Superseded", "Excluded",
+]
 
 
 def dedupe_wafer_coords(data: dict) -> dict:

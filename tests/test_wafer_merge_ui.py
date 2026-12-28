@@ -366,7 +366,15 @@ class TestReviewFixes:
             # the merged marker tuple contributes no row and must not raise
             # (was: OverflowError from getWaferCoordsDict(-2, ..., -2))
             d2 = di.getWaferStatistics([(-2, -2, f"W01{MERGED_LABEL_SUFFIX}")], [-1])
-            assert d2 == {"VHeader": [], "Rows": [], "maxLen": 0}
+            assert d2 == {
+            "VHeader": [],
+            "HHeader": [
+                "Yield", "Total", "Pass", "Failed", "Unknown", "Superseded", "Excluded",
+            ],
+            "HHeaderTips": [""] * 7,
+            "Rows": [],
+            "maxLen": 0,
+        }
         finally:
             di.close()
 
@@ -378,7 +386,15 @@ class TestReviewFixes:
             d2 = di.getWaferStatistics(
                 [(-2, -2, f"W01{MERGED_LABEL_SUFFIX}")], [-1], dut_exclusion={0: {1}}
             )
-            assert d2 == {"VHeader": [], "Rows": [], "maxLen": 0}
+            assert d2 == {
+            "VHeader": [],
+            "HHeader": [
+                "Yield", "Total", "Pass", "Failed", "Unknown", "Superseded", "Excluded",
+            ],
+            "HHeaderTips": [""] * 7,
+            "Rows": [],
+            "maxLen": 0,
+        }
         finally:
             di.close()
 

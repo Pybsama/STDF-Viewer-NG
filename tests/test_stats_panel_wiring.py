@@ -69,16 +69,33 @@ class FakeDataInterface:
 
     def getBinStatistics(self, *args, **kwargs):
         return {
-            "Rows": [[("Bin 1 — functional pass", 1, False), ("12,411", 1, False)]],
-            "maxLen": 2,
-            "VHeader": ["File0"],
+            "Rows": [
+                [
+                    ("Yield: 92.2%", 1, False),
+                    ("Total: 1456", 1, False),
+                    ("Bin1: 92.2%", 1, False),
+                ]
+            ],
+            "HHeader": ["Yield", "Total", "Bin1"],
+            "HHeaderTips": ["", "", ""],
+            "maxLen": 3,
+            "VHeader": ["Hardware Bin / Head1 / All Sites"],
         }
 
     def getWaferStatistics(self, *args, **kwargs):
         return {
-            "Rows": [[("Wafer 25", -1, False), ("1,204", -1, False)]],
-            "maxLen": 2,
-            "VHeader": ["Wafer 25"],
+            "Rows": [
+                [
+                    ("Yield: 92.2%", -1, False),
+                    ("Total: 1456", -1, False),
+                    ("WAFER_ID: W01", -1, False),
+                    ("Bin1: 92.2%", 1, False),
+                ]
+            ],
+            "HHeader": ["Yield", "Total", "WAFER_ID", "Bin1"],
+            "HHeaderTips": ["", "", "", ""],
+            "maxLen": 4,
+            "VHeader": ["#1 / All Sites"],
         }
 
 

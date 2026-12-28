@@ -173,6 +173,9 @@ class GeneralConfig(BaseModel):
     )  # F E G stand for float, Scientific, automatic
     data_precision: int = Field(3, alias="Data Precison")
     check_cpk: bool = Field(False, alias="Search Low Cpk")
+    wafer_stats_per_die: bool = Field(
+        True, alias="Wafer Statistics Per Die"
+    )  # issue #70: wafer table counts each die once (latest measurement)
     cpk_thrsh: float = Field(1.33, alias="Cpk Warning Threshold")
     sort_tlist: str = Field("Original", alias="Sort TestList")
     id_type: str = Field("Number + Name", alias="Test Item Identifier")

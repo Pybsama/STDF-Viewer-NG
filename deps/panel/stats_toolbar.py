@@ -25,7 +25,7 @@ BW_FIXED_COLUMNS = [
 ]
 
 
-def bw_bare_table(rows: "list[list]"):
+def bw_bare_table(rows: "list[list]", headers: "list[str] | None" = None):
     """Turn legacy self-labeled bwmodel cells into a bare-value table with
     a real header line (v2 ruling, issue #70).
 
@@ -62,9 +62,14 @@ def bw_bare_table(rows: "list[list]"):
                 header_tips[header] = tip
             prow.append((header, value, cell[1], cell[2]))
         parsed.append(prow)
-    ordered = [h for h in BW_FIXED_COLUMNS if h in header_order] + [
-        h for h in header_order if h not in BW_FIXED_COLUMNS
-    ]
+    if headers is not None:
+        # the DataInterface-derived order wins (first-seen per data build);
+        # unknown headers still get their columns
+        ordered = list(headers) + [h for h in header_order if h not in headers]
+    else:
+        ordered = [h for h in BW_FIXED_COLUMNS if h in header_order] + [
+            h for h in header_order if h not in BW_FIXED_COLUMNS
+        ]
     tips = [header_tips.get(h, "") for h in ordered]
     bare_rows = []
     for prow in parsed:
