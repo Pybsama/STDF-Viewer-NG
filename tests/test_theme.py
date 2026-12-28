@@ -895,6 +895,7 @@ class TestStatsTableQSS:
     def test_scoped_rules_present_both_modes(self, mode):
         qss = build_app_stylesheet(mode)
         assert "QTableView#dataTable { alternate-background-color: transparent;" in qss
+        assert "QTableView#dataTable { border: none; }" in qss  # single frame: the group box's
         assert "QTableView#dataTable QHeaderView::section {" in qss
         assert "QWidget#stats_rail { background-color: palette(button);" in qss
         assert "QLabel#stats_rail_count {" in qss

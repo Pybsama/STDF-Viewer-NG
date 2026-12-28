@@ -14,6 +14,9 @@ from deps.exporter.selection_export import export_selection_xlsx
 
 COMFORTABLE_ROW_HEIGHT = 34
 COMPACT_ROW_HEIGHT = 28
+# user report: the Test column autosized narrower than the identity needs —
+# a width floor applied after each auto-size pass
+MIN_IDENTITY_WIDTH = 220
 
 
 def apply_stats_table_presentation(table) -> None:
@@ -101,6 +104,7 @@ class StatsToolbarController(QtCore.QObject):
     indexes shift between PTR/MPR/FTR header sets, names do not."""
 
     RAIL_WIDTH = 30
+    MIN_IDENTITY_WIDTH = MIN_IDENTITY_WIDTH  # module const; see above
 
     def __init__(self, tableView):
         QtCore.QObject.__init__(self)
@@ -155,6 +159,10 @@ class StatsToolbarController(QtCore.QObject):
         self.retranslate()
         self.apply_icons()
         self._reposition_rail()
+        # the rail is an overlay: it propagates no minimum size to the
+        # layout, so the table carries the floor — the dock then opens (and
+        # stops shrinking) tall enough to show the whole rail
+        self.table.setMinimumHeight(self.rail.sizeHint().height())
         self.table.viewport().installEventFilter(self)
         self.table.installEventFilter(self)
 

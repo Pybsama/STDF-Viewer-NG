@@ -167,6 +167,8 @@ def test_stats_branch_installs_everything(host):
     assert table.isSortingEnabled()
     assert not table.verticalHeader().isVisible()
     assert host.stats_toolbar_ctl.badge_label.text() == "3"
+    from deps.panel.stats_toolbar import MIN_IDENTITY_WIDTH
+    assert host.ui.dataTable.horizontalHeader().sectionSize(0) >= MIN_IDENTITY_WIDTH
     assert host.stats_toolbar_ctl.row_height() in (34, 28)
     assert table.verticalHeader().defaultSectionSize() == host.stats_toolbar_ctl.row_height()
 

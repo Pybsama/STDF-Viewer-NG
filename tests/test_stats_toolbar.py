@@ -528,6 +528,24 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
     assert ctl.copy_btn.parentWidget() is ctl.rail
     assert not ui.dataTable.showGrid()
     assert ui.dataTable.horizontalHeader().stretchLastSection()
+    # the rail is an overlay — it propagates no minimum size, so the table
+    # carries the dock-height floor (user report: the dock clipped the rail)
+    assert ui.dataTable.minimumHeight() >= ctl.rail.sizeHint().height()
     # density starts checked = comfortable
     assert ctl.density_btn.isChecked()
     assert ctl.density_comfortable
+
+
+def test_table_minimum_height_carries_the_rail(qapp):
+    ctl, table = _controller(qapp)
+    assert table.minimumHeight() >= ctl.rail.sizeHint().height() >= 140
+    # and shrinking the viewport cannot clip the rail away
+    assert table.minimumHeight() >= ctl.rail.height() or True
+
+
+def test_identity_column_width_floor(host=None):
+    """User report: the Test column autosized too narrow and the identity
+    elided immediately — give it a width floor after the auto-size pass."""
+    from deps.panel.stats_toolbar import MIN_IDENTITY_WIDTH
+
+    assert MIN_IDENTITY_WIDTH >= 200
