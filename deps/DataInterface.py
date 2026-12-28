@@ -90,7 +90,7 @@ def apply_dut_exclusion(testDataDict: dict, fid: int, dut_exclusion: dict | None
         masked["Min"] = np.nan
         masked["Max"] = np.nan
         masked["Median"] = np.nan
-    masked["Mean"], masked["SDev"], masked["Cpk"] = calc_cpk(
+    masked["Mean"], masked["SDev"], masked["CP"], masked["Cpk"] = calc_cpk(
         masked.get("LLimit", np.nan), masked.get("HLimit", np.nan), data
     )
     return masked
@@ -121,7 +121,7 @@ def apply_dut_temperature_mask(siteData: dict, keep: np.ndarray) -> dict | None:
         masked["Min"] = np.nan
         masked["Max"] = np.nan
         masked["Median"] = np.nan
-    masked["Mean"], masked["SDev"], masked["Cpk"] = calc_cpk(
+    masked["Mean"], masked["SDev"], masked["CP"], masked["Cpk"] = calc_cpk(
         masked.get("LLimit", np.nan), masked.get("HLimit", np.nan), data
     )
     return masked
@@ -851,7 +851,7 @@ class DataInterface:
             outData["Max"] = np.nan
             outData["Median"] = np.nan
 
-        outData["Mean"], outData["SDev"], outData["Cpk"] = calc_cpk(
+        outData["Mean"], outData["SDev"], outData["CP"], outData["Cpk"] = calc_cpk(
             outData["LLimit"], outData["HLimit"], outData["dataList"]
         )
         return outData
@@ -1159,6 +1159,7 @@ class DataInterface:
             "Low Limit",
             "High Limit",
             "Fail Num",
+            "Cp",
             "Cpk",
             "Average",
             "Median",
@@ -1239,12 +1240,19 @@ class DataInterface:
                     if rowDict["Cpk"] == np.inf
                     else ("N/A" if np.isnan(rowDict["Cpk"]) else floatFormat % rowDict["Cpk"])
                 )
+                # issue #70: Cp beside Cpk, formatted identically
+                CpString = (
+                    "∞"
+                    if rowDict["CP"] == np.inf
+                    else ("N/A" if np.isnan(rowDict["CP"]) else floatFormat % rowDict["CP"])
+                )
                 row = [
                     test_name,
                     rowDict["Unit"],
                     "N/A" if np.isnan(rowDict["LLimit"]) else floatFormat % rowDict["LLimit"],
                     "N/A" if np.isnan(rowDict["HLimit"]) else floatFormat % rowDict["HLimit"],
                     str(list(map(isPass, rowDict["flagList"])).count(False)),
+                    CpString,
                     CpkString,
                     floatFormat % rowDict["Mean"],
                     floatFormat % rowDict["Median"],
