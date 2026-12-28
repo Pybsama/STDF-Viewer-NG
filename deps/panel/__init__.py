@@ -8,6 +8,7 @@ from deps.dut_selection import DutSelectionMixin
 from deps.loader import LoaderMixin
 from deps.panel.charts_tabs import ChartsTabsMixin
 from deps.panel.data_tables import DataTablesMixin
+from deps.panel.filters_panel import FiltersPanelMixin
 from deps.panel.stats_panel import StatsPanelMixin
 from deps.reporting import ReportingMixin
 
@@ -15,6 +16,7 @@ __all__ = [
     "ChartsTabsMixin",
     "DataTablesMixin",
     "DutSelectionMixin",
+    "FiltersPanelMixin",
     "LoaderMixin",
     "ReportingMixin",
     "StatsPanelMixin",

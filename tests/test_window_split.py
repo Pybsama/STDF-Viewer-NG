@@ -109,6 +109,54 @@ DUT_SELECTION_MIXIN_METHODS = (
     "_activeManualExclusion",
 )
 
+# deps/panel/filters_panel.py — Task 7: the complete issue-#69 Filters-dock
+# surface, verbatim (issue #81). SEARCH_FOCUS_SHORTCUT relocates there too
+# (both the staying __init__ and the moved _focusTestSearch/_retranslate
+# FiltersPanel read it) and STDF-Viewer.py re-imports it.
+FILTERS_PANEL_MIXIN_METHODS = (
+    "init_TestList",
+    "connectCheckbox",
+    "_buildFileSelectionScrollUI",
+    "refreshFileCheckbox",
+    "_applyFilesPreferredHeight",
+    "_onFilesSectionCollapsed",
+    "_buildTemperatureSelectionUI",
+    "refreshTemperatureCheckbox",
+    "getCheckedTemperatures",
+    "_hasTemperatureFilter",
+    "refreshSiteCheckbox",
+    "refreshHeadCheckbox",
+    "getCheckedFiles",
+    "refreshWaferList",
+    "updateModelContent",
+    "getSupersedeMode",
+    "isLatestOnly",
+    "isKeepAllRuns",
+    "isMatchWaferXY",
+    "getResultMode",
+    "isExcludeAborted",
+    "_hasResultFilter",
+    "_dutBadgeCounts",
+    "_syncDutSelectionWidgets",
+    "_updateExcludedDutsBadge",
+    "_buildExcludedDutsTooltip",
+    "_updateSectionCounts",
+    "_retranslateFiltersPanel",
+    "_updateSearchCount",
+    "_focusTestSearch",
+    "toggleSite",
+    "toggleHeads",
+    "getCheckedHeads",
+    "getCheckedSites",
+    "getSelectedTests",
+    "refreshTestList",
+    "_sortedTestList",
+    "refreshCorrelationCombo",
+    "_buildCorrelationPickerUI",
+    "_setCorrelationTabVisible",
+    "_onCorrelationPickerChanged",
+)
+
 
 def _main_source():
     return MAIN.read_text(encoding="utf-8")
@@ -176,4 +224,18 @@ class TestWindowSplit:
         source = _main_source()
         for name in DUT_SELECTION_MIXIN_METHODS:
             assert f"def {name}(" not in source
+        _assert_wiring_pins_hold(source)
+
+    def test_mywindow_composes_filters_panel_mixin(self, main_window_module):
+        from deps.panel.filters_panel import FiltersPanelMixin
+
+        assert issubclass(main_window_module.MyWindow, FiltersPanelMixin)
+        source = _main_source()
+        for name in FILTERS_PANEL_MIXIN_METHODS:
+            assert f"def {name}(" not in source
+        # the Ctrl+F constant relocates into the mixin; the entry file keeps
+        # resolving it through the re-import (__init__ and test_ctrl_f_* read
+        # it there) while its definition leaves the source
+        assert main_window_module.SEARCH_FOCUS_SHORTCUT == "Ctrl+F"
+        assert 'SEARCH_FOCUS_SHORTCUT = "Ctrl+F"' not in source
         _assert_wiring_pins_hold(source)
