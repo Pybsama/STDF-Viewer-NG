@@ -115,3 +115,21 @@ def test_bin_names_ride_the_header_tooltips(di):
 
 def test_settings_field_defaults_to_per_die():
     assert getSetting().gen.wafer_stats_per_die is True
+
+
+def test_wafer_map_legend_follows_the_counting_mode(di, monkeypatch):
+    """The checkbox synchronizes the MAP TAB with the stats panel: per die
+    (default) the legend counts the deduped dies; unchecked it counts every
+    measurement record — same numbers, same source as the table."""
+    map_data = di.getWaferMapData((1, 0, "W01"), [-1], [0])
+    stat = map_data["Statistic"]
+    per_die_total = sum(cnt for _name, cnt, _pct in stat.values())
+    assert per_die_total == 2  # the re-probed die counts once
+    bin1 = next(v for v in stat.values() if v[0] == "PASS_S")
+    assert bin1[1] == 2 and bin1[2] == pytest.approx(100.0)
+
+    monkeypatch.setattr(getSetting().gen, "wafer_stats_per_die", False)
+    map_data = di.getWaferMapData((1, 0, "W01"), [-1], [0])
+    stat = map_data["Statistic"]
+    raw_total = sum(cnt for _name, cnt, _pct in stat.values())
+    assert raw_total == 3  # every record counted

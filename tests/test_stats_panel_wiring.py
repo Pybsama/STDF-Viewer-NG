@@ -27,7 +27,6 @@ from deps.panel.stats_panel import StatsPanelMixin
 from deps.panel.stats_toolbar import StatsToolbarController
 from deps.SharedSrc import tab
 
-
 HHEADER_PTR = [
     "Test Name", "Unit", "Low Limit", "High Limit", "Fail Num", "Cp", "Cpk",
     "Average", "Median", "St. Dev.", "Min", "Max",
@@ -184,8 +183,9 @@ def test_stats_branch_installs_everything(host):
     assert table.isSortingEnabled()
     assert not table.verticalHeader().isVisible()
     assert host.stats_toolbar_ctl.badge_label.text() == "3"
-    from deps.panel.stats_toolbar import MIN_IDENTITY_WIDTH
-    assert host.ui.dataTable.horizontalHeader().sectionSize(0) >= MIN_IDENTITY_WIDTH
+    from PyQt5.QtWidgets import QHeaderView
+    # stretch-first ruling: the identity column absorbs the slack
+    assert host.ui.dataTable.horizontalHeader().sectionResizeMode(0) == QHeaderView.ResizeMode.Stretch
     assert host.stats_toolbar_ctl.row_height() in (34, 28)
     assert table.verticalHeader().defaultSectionSize() == host.stats_toolbar_ctl.row_height()
 

@@ -90,7 +90,9 @@ def apply_stats_table_presentation(table) -> None:
     once from ``init_DataTable``; lives here so the launch path has a
     directly testable function."""
     table.setShowGrid(False)
-    table.horizontalHeader().setStretchLastSection(True)
+    # stretch-first ruling (issue #70): the identity column absorbs the
+    # slack; the other columns fit their contents/headers minimally
+    table.horizontalHeader().setStretchLastSection(False)
 
 
 def _tr(text: str) -> str:
@@ -175,7 +177,10 @@ class StatsToolbarController(QtCore.QObject):
         self.table = tableView
 
         # --- the rail (runtime-built; the form no longer carries chrome) ---
-        self.rail = QtWidgets.QWidget(tableView.viewport())
+        # user report: a viewport CHILD is translated by QWidget::scroll on
+        # every scrollContentsBy — the rail must live on the TABLE itself,
+        # outside the scrollable area
+        self.rail = QtWidgets.QWidget(tableView)
         self.rail.setObjectName("stats_rail")
         self.rail.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground)  # pylint: disable=no-member
         rail_layout = QtWidgets.QVBoxLayout(self.rail)
@@ -229,12 +234,15 @@ class StatsToolbarController(QtCore.QObject):
         self.table.setMinimumHeight(self.rail.sizeHint().height())
         self.table.viewport().installEventFilter(self)
         self.table.installEventFilter(self)
+        self.table.horizontalHeader().installEventFilter(self)
 
     def _reposition_rail(self):
-        """Anchor the rail to the viewport's full left edge."""
+        """Anchor the rail beside the data area: below the horizontal
+        header, spanning the viewport's height, at the table's left edge
+        (the vertical header is hidden on every tab)."""
         self.rail.setFixedHeight(self.table.viewport().height())
         self.rail.setFixedWidth(self.RAIL_WIDTH)
-        self.rail.move(0, 0)
+        self.rail.move(0, self.table.horizontalHeader().height())
         self.rail.raise_()
 
     def eventFilter(self, obj, event):
@@ -244,7 +252,11 @@ class StatsToolbarController(QtCore.QObject):
         RuntimeError guard keeps destruction quiet."""
         try:
             event_type = event.type()
-            if obj is self.table.viewport() and event_type == QtCore.QEvent.Type.Resize:  # pylint: disable=no-member
+            if event_type == QtCore.QEvent.Type.Resize and obj in (  # pylint: disable=no-member
+                self.table,
+                self.table.viewport(),
+                self.table.horizontalHeader(),
+            ):
                 self._reposition_rail()
             elif event_type == QtCore.QEvent.Type.PaletteChange:  # pylint: disable=no-member
                 self.apply_icons()

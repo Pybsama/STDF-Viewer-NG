@@ -1903,10 +1903,14 @@ class DataInterface:
                     include_superseded=include_superseded,
                 )
             )
-            # 2026-12-16 parity ruling: the map (and its legend counts)
-            # carry one entry per DIE — its last measurement — matching the
-            # exported sheets' deduplicated grid cell-for-cell
-            data = dedupe_wafer_coords(data)
+            # 2026-12-16 parity ruling + issue #70 checkbox: the map (and
+            # its legend counts) carry one entry per DIE — its last
+            # measurement — matching the exported sheets' deduplicated grid
+            # cell-for-cell. The Wafer Statistics settings checkbox can
+            # restore all-measurements counting (the stats table follows the
+            # same mode, keeping tab and panel in sync).
+            if getSetting().gen.wafer_stats_per_die:
+                data = dedupe_wafer_coords(data)
             totalDies = sum([len(xyDict["x"]) for xyDict in data.values()])
             # key: sbin, value: {"x", "y"}
             for sbin, xyDict in data.items():

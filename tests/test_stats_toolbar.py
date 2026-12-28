@@ -180,7 +180,7 @@ def test_apply_stats_table_presentation_smoke(qapp):
     table = QtWidgets.QTableView()
     apply_stats_table_presentation(table)  # must not raise (init_DataTable path)
     assert not table.showGrid()
-    assert table.horizontalHeader().stretchLastSection()
+    assert table.horizontalHeader().stretchLastSection() is False
 
 
 def _paint_cell_local(image, delegate, model, row, col):
@@ -463,7 +463,7 @@ def test_rail_builds_and_anchors_left(qapp):
     table.show()
     qapp.processEvents()
     rail = ctl.rail
-    assert rail.parentWidget() is table.viewport()
+    assert rail.parentWidget() is table  # outside the scrollable area
     assert not rail.isHidden()
     assert rail.width() == StatsToolbarController.RAIL_WIDTH == 30
     assert rail.pos().x() == 0
@@ -534,10 +534,10 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
     DataTablesMixin.init_DataTable(host)
 
     ctl = host.stats_toolbar_ctl
-    assert ctl.rail.parentWidget() is ui.dataTable.viewport()
+    assert ctl.rail.parentWidget() is ui.dataTable
     assert ctl.copy_btn.parentWidget() is ctl.rail
     assert not ui.dataTable.showGrid()
-    assert ui.dataTable.horizontalHeader().stretchLastSection()
+    assert ui.dataTable.horizontalHeader().stretchLastSection() is False
     # the rail is an overlay — it propagates no minimum size, so the table
     # carries the dock-height floor (user report: the dock clipped the rail)
     assert ui.dataTable.minimumHeight() >= ctl.rail.sizeHint().height()
@@ -689,3 +689,29 @@ def test_bwmodel_header_tips(qapp):
     m.setHeaderTips(["", "functional pass"])
     assert m.headerData(1, Qt.Orientation.Horizontal, int(Qt.ItemDataRole.ToolTipRole)) == "functional pass"
     assert m.headerData(0, Qt.Orientation.Horizontal, int(Qt.ItemDataRole.ToolTipRole)) is None
+
+
+def test_rail_is_a_table_child_and_survives_horizontal_scroll(qapp):
+    """User report: the rail moved with the horizontal scrollbar — a
+    viewport CHILD is translated by QWidget::scroll on every
+    scrollContentsBy. As a TABLE child it is outside the scrollable area
+    and cannot move."""
+    ctl, table = _controller(qapp)
+    table.resize(400, 200)
+    table.show()
+    qapp.processEvents()
+    assert ctl.rail.parentWidget() is table
+    assert ctl.rail.pos().x() == 0
+    sb = table.horizontalScrollBar()
+    sb.setValue(sb.maximum())
+    qapp.processEvents()
+    assert ctl.rail.pos().x() == 0
+
+
+def test_rail_sits_below_the_header_and_matches_the_viewport(qapp):
+    ctl, table = _controller(qapp)
+    table.resize(400, 200)
+    table.show()
+    qapp.processEvents()
+    assert ctl.rail.pos().y() == table.horizontalHeader().height()
+    assert ctl.rail.height() == table.viewport().height()
