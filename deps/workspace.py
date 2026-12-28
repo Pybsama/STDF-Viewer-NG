@@ -256,10 +256,17 @@ class Workspace:
             )
 
         ui.tabControl.setParent(None)
-        window.setCentralWidget(ui.tabControl)
-        ui.tabControl.setContentsMargins(
+        # a QTabWidget ignores setContentsMargins (the pane is laid out from
+        # style metrics), so the right margin rides a wrapper central widget
+        # — the same pattern as the stats dock's wrapper
+        chart_content = QtWidgets.QWidget()
+        chart_content_layout = QtWidgets.QHBoxLayout(chart_content)
+        chart_content_layout.setContentsMargins(
             0, 0, WINDOW_CONTENT_RIGHT_MARGIN_PX, 0
         )
+        chart_content_layout.setSpacing(0)
+        chart_content_layout.addWidget(ui.tabControl)
+        window.setCentralWidget(chart_content)
 
         self._build_view_menu()
         config = getSetting().workspace

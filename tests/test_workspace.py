@@ -112,7 +112,10 @@ class TestDocks:
         assert workspace.stats_dock.widget() is not ui.groupBox_stats
         dock_layout = workspace.stats_dock.widget().layout()
         assert dock_layout.itemAt(0).widget() is ui.groupBox_stats
-        assert window.centralWidget() is ui.tabControl
+        # issue #70 E ruling: the central widget is the margin wrapper; the
+        # tab control is its only child
+        assert window.centralWidget() is not ui.tabControl
+        assert window.centralWidget().layout().itemAt(0).widget() is ui.tabControl
         assert ui.tabControl.count() == 7
         assert ui.tabControl.currentIndex() == 0
 
@@ -743,13 +746,17 @@ class TestFiltersDesignPolish:
         right edge by the house margin. The form's central layout is dead at
         runtime — the workspace makes tabControl the central widget — so the
         inset lives on the live tab control."""
-        window, ui, _ = workspace_window
+        window, ui, workspace = workspace_window
         from deps.workspace import WINDOW_CONTENT_RIGHT_MARGIN_PX
 
-        assert window.centralWidget() is ui.tabControl  # the form layout is dead
-        margins = ui.tabControl.contentsMargins()
-        assert margins.right() == WINDOW_CONTENT_RIGHT_MARGIN_PX > 0
-        assert margins.left() == 0  # flush left as ruled earlier
+        # the tab control ignores setContentsMargins (style-driven pane
+        # layout), so the margin rides a wrapper central widget — the same
+        # pattern as the stats dock's wrapper
+        central = window.centralWidget()
+        assert central is not ui.tabControl
+        central_layout = central.layout()
+        assert central_layout.contentsMargins().right() == WINDOW_CONTENT_RIGHT_MARGIN_PX > 0
+        assert central_layout.itemAt(0).widget() is ui.tabControl
 
     def test_all_collapsed_slack_sits_below_the_last_section(
         self, workspace_window, qapp
