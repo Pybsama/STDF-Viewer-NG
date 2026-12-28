@@ -94,13 +94,6 @@ class Ui_MainWindow:
         self.centralwidget.setObjectName("centralwidget")
         self.horizontalLayout = QtWidgets.QHBoxLayout(self.centralwidget)
         self.horizontalLayout.setObjectName("horizontalLayout")
-        # issue #70: both the chart panel and the stats table pull in from
-        # the window's right edge by the house margin (Filters' dock uses the
-        # same 8px value); the other sides keep the style defaults
-        _central_margins = self.horizontalLayout.contentsMargins()
-        self.horizontalLayout.setContentsMargins(
-            _central_margins.left(), _central_margins.top(), 8, _central_margins.bottom()
-        )
         self.LR_splitter = QtWidgets.QSplitter(self.centralwidget)
         self.LR_splitter.setOrientation(QtCore.Qt.Horizontal)
         self.LR_splitter.setOpaqueResize(False)

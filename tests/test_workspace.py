@@ -738,6 +738,19 @@ class TestFiltersDesignPolish:
         assert dock_layout.contentsMargins().right() == STATS_DOCK_RIGHT_MARGIN_PX > 0
         assert dock_layout.itemAt(0).widget() is ui.groupBox_stats
 
+    def test_chart_panel_right_margin(self, workspace_window):
+        """issue #70 (user ruling): the chart tabs pull in from the window's
+        right edge by the house margin. The form's central layout is dead at
+        runtime — the workspace makes tabControl the central widget — so the
+        inset lives on the live tab control."""
+        window, ui, _ = workspace_window
+        from deps.workspace import WINDOW_CONTENT_RIGHT_MARGIN_PX
+
+        assert window.centralWidget() is ui.tabControl  # the form layout is dead
+        margins = ui.tabControl.contentsMargins()
+        assert margins.right() == WINDOW_CONTENT_RIGHT_MARGIN_PX > 0
+        assert margins.left() == 0  # flush left as ruled earlier
+
     def test_all_collapsed_slack_sits_below_the_last_section(
         self, workspace_window, qapp
     ):

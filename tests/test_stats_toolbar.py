@@ -165,9 +165,7 @@ def test_form_has_no_toolbar_strip(qapp):
     # above (the group box's default ~9px margin pushed it right)
     margins = ui.verticalLayout_2.contentsMargins()
     assert margins.left() == 0 and margins.right() == 0
-    # user ruling: both the chart panel and the stats table pull in from
-    # the window's right edge by the same 8px house margin
-    assert ui.horizontalLayout.contentsMargins().right() == 8
+
 
 
 

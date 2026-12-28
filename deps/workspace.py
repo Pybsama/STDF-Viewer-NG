@@ -61,6 +61,10 @@ FILTERS_DOCK_LEFT_MARGIN_PX = 8
 # inset lives on the dock's content group box, mirroring the Filters left.
 STATS_DOCK_RIGHT_MARGIN_PX = 8
 
+# the chart panel (tab control = the runtime central widget) pulls in from
+# the right edge by the same house margin
+WINDOW_CONTENT_RIGHT_MARGIN_PX = 8
+
 DEFAULT_COLLAPSED: dict[str, bool] = {
     # fork(falbany): issue #69 — keyed by section objectName (also the
     # persistence key); only the Tests section starts expanded. The dock
@@ -253,6 +257,9 @@ class Workspace:
 
         ui.tabControl.setParent(None)
         window.setCentralWidget(ui.tabControl)
+        ui.tabControl.setContentsMargins(
+            0, 0, WINDOW_CONTENT_RIGHT_MARGIN_PX, 0
+        )
 
         self._build_view_menu()
         config = getSetting().workspace
