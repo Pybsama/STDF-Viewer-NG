@@ -813,6 +813,46 @@ def prettify_segments(segments: "list[str]") -> "list[str]":
 IDENTITY_LINE2_ROLE = Qt.ItemDataRole.UserRole + 1
 
 
+def _parse_float_or_none(text: str) -> "float | None":
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _sort_pairs(content: list, identity: list, view_column: int, numeric_cols: set, has_identity: bool):
+    """(key, original_index) pairs for one sort pass (issue #70).
+
+    Identity column 0 keys on (test_num, name, segments); a data column keys
+    per VALUE — parsable floats sort numerically as (0, float) and anything
+    else ("N/A", "∞", empty) as (1, 0.0) so non-numbers pin last in BOTH
+    directions; unparsable columns degrade to case-insensitive text."""
+    n = len(content)
+    if has_identity and view_column == 0:
+        pairs = []
+        for i in range(n):
+            ident = identity[i]
+            name = content[i][0].lower() if content[i] else ""
+            if ident is None:
+                pairs.append(((-1, name, ""), i))
+            else:
+                num, rest = ident
+                pairs.append(((num, name, " / ".join(rest)), i))
+        return pairs
+
+    data_col = view_column - 1 if has_identity else view_column
+    pairs = []
+    for i in range(n):
+        row = content[i]
+        val = row[data_col] if 0 <= data_col < len(row) else ""
+        f = _parse_float_or_none(val)
+        if f is not None:
+            pairs.append(((0, f, ""), i))
+        else:
+            pairs.append(((1, 0.0, str(val).lower()), i))
+    return pairs
+
+
 class TestStatisticTableModel(QtCore.QAbstractTableModel):
     """
     content: 2D list of strings, contains data like test num, cpk, etc.
@@ -835,9 +875,43 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
         self._identity = []
         self.colLen = 0
         self.indexOfFail = 0
+        self._numericCols: set = set()
 
     def setContent(self, content: list):
         self.content = content
+
+    def setNumericColumns(self, cols: set):
+        """issue #70: data-column indexes (from HHeader.index) whose cells
+        right-align and sort numerically."""
+        self._numericCols = set(cols)
+
+    def sort(self, column: int, order: Qt.SortOrder):
+        """issue #70: in-model sort — rows, their identity tuples and the
+        raw vertical-header labels permute in tandem. Non-numeric cells pin
+        last in both directions (descending reverses only the numeric
+        prefix). Resets the model, so the view's selection clears."""
+        if len(self.content) < 2:
+            return
+        self.beginResetModel()
+        pairs = _sort_pairs(self.content, self._identity, column, self._numericCols, self.has_identity)
+        pairs.sort(key=lambda pair: pair[0])  # stable: ties keep original order
+        perm = [i for _, i in pairs]
+        if order == Qt.SortOrder.DescendingOrder:
+            if self.has_identity and column == 0:
+                # the identity column has no pinned tail — reverse everything
+                perm.reverse()
+            else:
+                numeric_count = 0
+                for key, _ in pairs:
+                    if key[0] == 0:
+                        numeric_count += 1
+                    else:
+                        break
+                perm[:numeric_count] = reversed(perm[:numeric_count])
+        self.content = [self.content[i] for i in perm]
+        self._identity = [self._identity[i] for i in perm]
+        self.vheader = [self.vheader[i] for i in perm]
+        self.endResetModel()
 
     def setFailIndex(self, failInd: int):
         # issue #70: low-Cpk cell colouring retired — the Cp/Cpk chip
@@ -894,7 +968,16 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
             return None
 
         if role == Qt.ItemDataRole.TextAlignmentRole:
-            return Qt.AlignmentFlag.AlignCenter
+            # issue #70: numbers right-align to their decimal point, text
+            # left-aligns; the identity cell is text. Plain ints — PyQt5
+            # wraps OR-ed AlignmentFlag pairs in a Qt.Alignment that some
+            # consumers compare as ints.
+            if (
+                not (self.has_identity and index.column() == 0)
+                and self._dataCol(index.column()) in self._numericCols
+            ):
+                return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
         if role == Qt.ItemDataRole.BackgroundRole and (
             not identity_col
@@ -935,6 +1018,18 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
                     return self.vheader[section]
                 except IndexError:
                     return None
+            return None
+
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            # issue #70: header labels sit over their column's edge; stats
+            # model only (bwmodel keeps the view default).
+            if orientation == Qt.Orientation.Horizontal and self.uppercase_headers:
+                if self.has_identity and section == 0:
+                    return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                data_col = section - 1 if self.has_identity else section
+                if data_col in self._numericCols:
+                    return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             return None
 
         if role != Qt.ItemDataRole.DisplayRole:

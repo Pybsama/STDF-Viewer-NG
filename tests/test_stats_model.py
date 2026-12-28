@@ -130,3 +130,65 @@ def test_fail_num_branch_survives_cpk_branch_retired():
     assert m.columnCount() == 5
     assert m.data(m.index(0, 3), Qt.ItemDataRole.BackgroundRole) == QtGui.QColor("#CC0000")
     assert m.data(m.index(0, 4), Qt.ItemDataRole.BackgroundRole) is None
+
+
+# ---------------------------------------------------------------------------
+# Task 3: numeric-aware sort + alignment roles
+# ---------------------------------------------------------------------------
+
+
+def _sort_model():
+    m = _identity_model()
+    m.setNumericColumns({2, 3})  # Low Limit, High Limit (data-col indexes)
+    return m
+
+
+def test_sort_identity_by_num_then_name():
+    m = TestStatisticTableModel()
+    m.setContent([["b test", "V"], ["a test", "V"]])
+    m.setColumnCount(2)
+    m.setHHeader(["Test Name", "Unit"])
+    m.setVHeader(["200 / Head1 / All Sites", "100 / Head1 / All Sites"])
+    m.sort(0, Qt.SortOrder.AscendingOrder)
+    assert [r[0] for r in m.content] == ["a test", "b test"]  # rows reordered...
+    # ...WITH their identity cells
+    assert m.data(m.index(0, 0), Qt.ItemDataRole.DisplayRole) == "100 · a test"
+
+
+def test_sort_numeric_na_last_both_directions():
+    m = TestStatisticTableModel()
+    m.setContent([["t1", "1.5"], ["t2", "N/A"], ["t3", "0.5"], ["t4", "∞"]])
+    m.setColumnCount(2)
+    m.setHHeader(["Test Name", "Cpk"])
+    m.setVHeader(
+        [
+            "1 / Head1 / All Sites",
+            "2 / Head1 / All Sites",
+            "3 / Head1 / All Sites",
+            "4 / Head1 / All Sites",
+        ]
+    )
+    m.setNumericColumns({1})
+    m.sort(2, Qt.SortOrder.AscendingOrder)  # Cpk sits at VIEW col 2 (identity shifts by 1)
+    assert [r[1] for r in m.content] == ["0.5", "1.5", "N/A", "∞"]
+    m.sort(2, Qt.SortOrder.DescendingOrder)
+    assert [r[1] for r in m.content] == ["1.5", "0.5", "N/A", "∞"]
+
+
+def test_sort_text_case_insensitive():
+    m = TestStatisticTableModel()
+    m.setContent([["Beta", "V"], ["alpha", "V"]])
+    m.setColumnCount(2)
+    m.setHHeader(["Test Name", "Unit"])
+    m.setVHeader(["1 / Head1 / All Sites", "2 / Head1 / All Sites"])
+    m.sort(1, Qt.SortOrder.AscendingOrder)  # view col 1 = data col 0 (Test Name)
+    assert [r[0] for r in m.content] == ["alpha", "Beta"]
+
+
+def test_alignment_role_numeric_vs_text():
+    m = _sort_model()
+    right = int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    left = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    assert m.data(m.index(0, 3), Qt.ItemDataRole.TextAlignmentRole) == right
+    assert m.data(m.index(0, 1), Qt.ItemDataRole.TextAlignmentRole) == left
+    assert m.headerData(3, Qt.Orientation.Horizontal, Qt.ItemDataRole.TextAlignmentRole) == right
