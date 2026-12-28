@@ -715,3 +715,14 @@ def test_rail_sits_below_the_header_and_matches_the_viewport(qapp):
     qapp.processEvents()
     assert ctl.rail.pos().y() == table.horizontalHeader().height()
     assert ctl.rail.height() == table.viewport().height()
+
+
+def test_first_column_has_a_generous_default_floor(qapp):
+    """User report: the identity column's default width read too small —
+    even on a narrow viewport it never drops below the 260px floor."""
+    ctl, table = _controller(qapp)
+    table.resize(360, 200)
+    table.show()
+    qapp.processEvents()
+    ctl.fit_first_column()
+    assert table.columnWidth(0) >= StatsToolbarController.FIRST_COLUMN_MIN_WIDTH == 260

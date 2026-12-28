@@ -239,10 +239,14 @@ class StatsToolbarController(QtCore.QObject):
         self.table.installEventFilter(self)
         self.table.horizontalHeader().installEventFilter(self)
 
+    FIRST_COLUMN_MIN_WIDTH = 260
+
     def fit_first_column(self):
-        """User ruling round 3: the old auto-fit sizing stays; the identity
-        column takes the leftover viewport width on wide windows (never
-        below its content fit) and stays user-draggable (Interactive)."""
+        """User ruling round 3 + width follow-up: the old auto-fit sizing
+        stays; the identity column takes the leftover viewport width on
+        wide windows — never below its content fit or the 260px default
+        floor (user report: the default width read too small) — and stays
+        user-draggable (Interactive)."""
         model = self.table.model()
         if model is None or model.columnCount() < 2:
             return
@@ -253,6 +257,7 @@ class StatsToolbarController(QtCore.QObject):
         fit0 = max(
             self.table.horizontalHeader().sectionSizeHint(0),
             self._col0_content_fit,
+            self.FIRST_COLUMN_MIN_WIDTH,
         )
         target = max(fit0, viewport_w - others)
         if self.table.columnWidth(0) != target:
