@@ -73,6 +73,13 @@ LOADER_MIXIN_METHODS = (
     "onException",
 )
 
+# deps/panel/stats_panel.py — Task 4: the Test Statistics dock content, verbatim (issue #81).
+STATS_PANEL_MIXIN_METHODS = (
+    "updateStatTableContent",
+    "isTestFail",
+    "clearTestItemBG",
+)
+
 
 def _main_source():
     return MAIN.read_text(encoding="utf-8")
@@ -112,5 +119,14 @@ class TestWindowSplit:
         assert issubclass(main_window_module.MyWindow, DataTablesMixin)
         source = _main_source()
         for name in DATA_TABLES_MIXIN_METHODS:
+            assert f"def {name}(" not in source
+        _assert_wiring_pins_hold(source)
+
+    def test_mywindow_composes_stats_panel_mixin(self, main_window_module):
+        from deps.panel.stats_panel import StatsPanelMixin
+
+        assert issubclass(main_window_module.MyWindow, StatsPanelMixin)
+        source = _main_source()
+        for name in STATS_PANEL_MIXIN_METHODS:
             assert f"def {name}(" not in source
         _assert_wiring_pins_hold(source)
