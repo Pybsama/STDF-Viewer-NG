@@ -52,73 +52,57 @@ def selection_to_tsv(selection_model, model) -> str:
     return "\n".join(lines)
 
 
-class _PaletteIconEngine(QtGui.QIconEngine):
-    """Repaints a toolbar glyph with the CURRENT application palette every
-    time Qt asks (user report: pixmaps baked at startup kept light-theme
-    ink on the dark background). Disabled mode uses the palette's own
-    Disabled/WindowText so the glyph dims instead of vanishing."""
-
-    def __init__(self, kind: str):
-        super().__init__()
-        self.kind = kind
-
-    def paint(self, painter, rect, mode, _state):
-        """Draw the glyph in the current palette's ink (Disabled group when
-        Qt asks for the dimmed look)."""
-        palette = QtWidgets.QApplication.palette()
-        if mode == QtGui.QIcon.Mode.Disabled:  # pylint: disable=no-member
-            color = palette.color(
-                QtGui.QPalette.ColorGroup.Disabled,  # pylint: disable=no-member
-                QtGui.QPalette.ColorRole.WindowText,  # pylint: disable=no-member
-            )
-        else:
-            color = palette.color(QtGui.QPalette.ColorRole.WindowText)  # pylint: disable=no-member
-        painter.save()
-        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)  # pylint: disable=no-member
-        painter.translate(rect.x(), rect.y())
-        scale = min(rect.width(), rect.height()) / 16.0
-        painter.scale(scale, scale)
-        pen = QtGui.QPen(color, 1.5)
-        pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)  # pylint: disable=no-member
-        pen.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)  # pylint: disable=no-member
-        painter.setPen(pen)
-        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)  # pylint: disable=no-member
-        if self.kind == "copy":
-            painter.drawRect(QtCore.QRectF(5.5, 5.5, 8, 8))
-            painter.drawPolyline(
-                QtCore.QPointF(3.5, 10.5), QtCore.QPointF(2.5, 10.5), QtCore.QPointF(2.5, 2.5),
-                QtCore.QPointF(10.5, 2.5), QtCore.QPointF(10.5, 3.5),
-            )
-        elif self.kind == "export":
-            painter.drawLine(QtCore.QLineF(8, 2.5, 8, 10))
-            painter.drawPolyline(QtCore.QPointF(5, 7.2), QtCore.QPointF(8, 10.2), QtCore.QPointF(11, 7.2))
-            painter.drawPolyline(
-                QtCore.QPointF(2.5, 11), QtCore.QPointF(2.5, 13.5), QtCore.QPointF(13.5, 13.5),
-                QtCore.QPointF(13.5, 11),
-            )
-        elif self.kind == "columns":
-            painter.drawRect(QtCore.QRectF(2.5, 3, 11, 10))
-            painter.drawLine(QtCore.QLineF(6.3, 3, 6.3, 13))
-            painter.drawLine(QtCore.QLineF(9.7, 3, 9.7, 13))
-        else:  # density
-            painter.drawLine(QtCore.QLineF(2.5, 4, 13.5, 4))
-            painter.drawLine(QtCore.QLineF(2.5, 8, 13.5, 8))
-            painter.drawLine(QtCore.QLineF(2.5, 12, 13.5, 12))
-        painter.restore()
-
-    def clone(self):
-        """QIconEngine contract: an independent copy for cached icons."""
-        return _PaletteIconEngine(self.kind)
+def _glyph_pixmap(kind: str, color: QtGui.QColor) -> QtGui.QPixmap:
+    """Render one toolbar glyph (16-unit space) into a 64 px pixmap at
+    device-pixel-ratio 4 — crisp at any DPI, no engine quirks on macOS."""
+    pm = QtGui.QPixmap(64, 64)
+    pm.fill(QtCore.Qt.GlobalColor.transparent)  # pylint: disable=no-member
+    pm.setDevicePixelRatio(4.0)
+    painter = QtGui.QPainter(pm)
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)  # pylint: disable=no-member
+    pen = QtGui.QPen(color, 1.5)
+    pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)  # pylint: disable=no-member
+    pen.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)  # pylint: disable=no-member
+    painter.setPen(pen)
+    painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)  # pylint: disable=no-member
+    if kind == "copy":
+        painter.drawRect(QtCore.QRectF(5.5, 5.5, 8, 8))
+        painter.drawPolyline(
+            QtCore.QPointF(3.5, 10.5), QtCore.QPointF(2.5, 10.5), QtCore.QPointF(2.5, 2.5),
+            QtCore.QPointF(10.5, 2.5), QtCore.QPointF(10.5, 3.5),
+        )
+    elif kind == "export":
+        painter.drawLine(QtCore.QLineF(8, 2.5, 8, 10))
+        painter.drawPolyline(QtCore.QPointF(5, 7.2), QtCore.QPointF(8, 10.2), QtCore.QPointF(11, 7.2))
+        painter.drawPolyline(
+            QtCore.QPointF(2.5, 11), QtCore.QPointF(2.5, 13.5), QtCore.QPointF(13.5, 13.5),
+            QtCore.QPointF(13.5, 11),
+        )
+    elif kind == "columns":
+        painter.drawRect(QtCore.QRectF(2.5, 3, 11, 10))
+        painter.drawLine(QtCore.QLineF(6.3, 3, 6.3, 13))
+        painter.drawLine(QtCore.QLineF(9.7, 3, 9.7, 13))
+    else:  # density
+        painter.drawLine(QtCore.QLineF(2.5, 4, 13.5, 4))
+        painter.drawLine(QtCore.QLineF(2.5, 8, 13.5, 8))
+        painter.drawLine(QtCore.QLineF(2.5, 12, 13.5, 12))
+    painter.end()
+    return pm
 
 
-class StatsToolbarController:
+class StatsToolbarController(QtCore.QObject):
     """Behaviour behind the ``stats_toolbar`` form row (issue #70).
 
     ``hidden_map`` is session-scoped and keyed by RAW header name — column
     indexes shift between PTR/MPR/FTR header sets, names do not. No title:
-    the dock already names the panel (user ruling)."""
+    the dock already names the panel (user ruling). The icons pre-render
+    from the CURRENT palette and re-render on QEvent.PaletteChange — the
+    theme application re-polishes every widget, so glyphs follow a theme
+    switch (even one applied after this dock was built) without a restart.
+    """
 
     def __init__(self, tableView, badgeLabel, copyBtn, exportBtn, columnsBtn, densityBtn):
+        QtCore.QObject.__init__(self)
         self.table = tableView
         self.badge_label = badgeLabel
         self.copy_btn = copyBtn
@@ -128,22 +112,45 @@ class StatsToolbarController:
         self.hidden_map: dict[str, bool] = {}
         self.density_comfortable = True
         self._count = -1
-        # user ruling: icons instead of text — palette-driven engines that
-        # follow the active theme
-        for btn, kind in (
+        # user ruling: icons instead of text
+        self._icon_specs = (
             (copyBtn, "copy"),
             (exportBtn, "export"),
             (columnsBtn, "columns"),
             (densityBtn, "density"),
-        ):
+        )
+        for btn, _kind in self._icon_specs:
             btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)  # pylint: disable=no-member
-            btn.setIcon(QtGui.QIcon(_PaletteIconEngine(kind)))
+            btn.setIconSize(QtCore.QSize(16, 16))
         # user report: a plain click on the chooser did nothing — QToolButton's
         # default popup mode is DelayedPopup (press-and-HOLD shows the menu)
         columnsBtn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)  # pylint: disable=no-member
         self.copy_btn.setEnabled(False)
         self.export_btn.setEnabled(False)
         self.retranslate()
+        self.apply_icons()
+        tableView.installEventFilter(self)
+
+    def apply_icons(self):
+        """Render every glyph from the CURRENT palette (Normal + Disabled)."""
+        palette = QtWidgets.QApplication.palette()
+        normal = palette.color(QtGui.QPalette.ColorRole.WindowText)  # pylint: disable=no-member
+        disabled = palette.color(
+            QtGui.QPalette.ColorGroup.Disabled,  # pylint: disable=no-member
+            QtGui.QPalette.ColorRole.WindowText,  # pylint: disable=no-member
+        )
+        for btn, kind in self._icon_specs:
+            icon = QtGui.QIcon()
+            icon.addPixmap(_glyph_pixmap(kind, normal), QtGui.QIcon.Mode.Normal)  # pylint: disable=no-member
+            icon.addPixmap(_glyph_pixmap(kind, disabled), QtGui.QIcon.Mode.Disabled)  # pylint: disable=no-member
+            btn.setIcon(icon)
+
+    def eventFilter(self, obj, event):
+        """The theme application fires PaletteChange on every widget —
+        re-render so the glyphs never keep stale-theme ink."""
+        if event.type() == QtCore.QEvent.Type.PaletteChange and obj is self.table:  # pylint: disable=no-member
+            self.apply_icons()
+        return False
 
     def updateCopyExportEnabled(self):
         """Copy/export act on the selection — reflect it live (the stats
