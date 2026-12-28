@@ -8,18 +8,25 @@ import os
 
 import numpy as np
 import pytest
-from PyQt5 import QtGui
+from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QImage, QPainter
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import deps.customizedQtClass as cqc
 from deps.SharedSrc import calc_cpk
 from deps.customizedQtClass import (
     IDENTITY_LINE2_ROLE,
+    StatsCpkDelegate,
+    StatsIdentityDelegate,
+    StyleDelegateForTable_List,
     TestStatisticTableModel,
+    band_for_value,
     parse_identity,
     prettify_segments,
 )
+from deps.theme import CHIP_COLORS
 
 
 def test_calc_cpk_returns_cp():
@@ -192,3 +199,109 @@ def test_alignment_role_numeric_vs_text():
     assert m.data(m.index(0, 3), Qt.ItemDataRole.TextAlignmentRole) == right
     assert m.data(m.index(0, 1), Qt.ItemDataRole.TextAlignmentRole) == left
     assert m.headerData(3, Qt.Orientation.Horizontal, Qt.ItemDataRole.TextAlignmentRole) == right
+
+
+# ---------------------------------------------------------------------------
+# Task 4: band rule, chip palette, identity + chip delegate paints
+# ---------------------------------------------------------------------------
+
+
+def test_band_for_value_table():
+    assert band_for_value("4.14", 1.33) == "ok"
+    assert band_for_value("1.2", 1.33) == "warn"
+    assert band_for_value("0.87", 1.33) == "bad"
+    assert band_for_value("0.95", 0.9) == "ok"  # lenient threshold wins over the 1.0 ceiling
+    assert band_for_value("0.85", 0.9) == "bad"
+    assert band_for_value("N/A", 1.33) is None
+    assert band_for_value("∞", 1.33) is None
+    assert band_for_value("", 1.33) is None
+
+
+def test_chip_palette_table_complete():
+    for mode, bands in CHIP_COLORS.items():
+        assert set(bands) == {"ok", "warn", "bad"}
+        for bg, text in bands.values():
+            assert len(bg) == 4  # rgba tuple
+            assert QtGui.QColor(text).isValid()
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    app = QtWidgets.QApplication.instance()
+    if app is None:
+        app = QtWidgets.QApplication([])
+    return app
+
+
+def _paint_cell(image, delegate, model, row, col, value_override=None):
+    """Paint one model cell through ``delegate`` into ``image`` (offscreen)."""
+    opt = QtWidgets.QStyleOptionViewItem()
+    opt.rect = QtCore.QRect(0, 0, image.width(), image.height())
+    opt.font = QtGui.QFont("JetBrains Mono", 10)
+    opt.palette = QtGui.QPalette()
+    opt.state = QtWidgets.QStyle.StateFlag.State_Enabled
+    opt.widget = None
+    painter = QPainter(image)
+    delegate.paint(painter, opt, model.index(row, col))
+    painter.end()
+    return image
+
+
+def _chip_model():
+    m = TestStatisticTableModel()
+    m.setContent([["cont test", "V", "3", "4.14"], ["na test", "A", "0", "N/A"]])
+    m.setColumnCount(4)
+    m.setHHeader(["Test Name", "Unit", "Fail Num", "Cpk"])
+    m.setVHeader(
+        ["1136 / Head1 / All Sites / File0", "1137 / Head2 / Site3 / File1"]
+    )
+    return m
+
+
+def test_chip_delegate_paints_pill(qapp, monkeypatch):
+    fixed = {"ok": (QtGui.QColor(52, 199, 89, 255), QtGui.QColor(0, 200, 0))}
+    monkeypatch.setattr(cqc, "chip_palette", lambda: fixed)
+    m = _chip_model()
+    base_img = QImage(120, 34, QImage.Format_ARGB32)
+    base_img.fill(0x1A2029)
+    _paint_cell(base_img, StyleDelegateForTable_List(qapp), m, 0, 4)
+    chip_img = QImage(120, 34, QImage.Format_ARGB32)
+    chip_img.fill(0x1A2029)
+    _paint_cell(chip_img, StatsCpkDelegate(qapp, threshold=1.33), m, 0, 4)
+    assert chip_img != base_img  # the pill changed the cell
+    # a pure-green text pixel from the injected palette exists somewhere
+    found = any(
+        chip_img.pixelColor(x, y) == QtGui.QColor(0, 200, 0)
+        for y in range(chip_img.height())
+        for x in range(chip_img.width())
+    )
+    assert found
+
+
+def test_chip_delegate_falls_back_for_na(qapp):
+    m = _chip_model()
+    base_img = QImage(120, 34, QImage.Format_ARGB32)
+    base_img.fill(0x1A2029)
+    _paint_cell(base_img, StyleDelegateForTable_List(qapp), m, 1, 4)
+    chip_img = QImage(120, 34, QImage.Format_ARGB32)
+    chip_img.fill(0x1A2029)
+    _paint_cell(chip_img, StatsCpkDelegate(qapp, threshold=1.33), m, 1, 4)
+    assert chip_img == base_img  # N/A paints plain
+
+
+def test_identity_delegate_paints_two_lines(qapp):
+    m = _chip_model()
+    base_img = QImage(220, 34, QImage.Format_ARGB32)
+    base_img.fill(0x1A2029)
+    _paint_cell(base_img, StyleDelegateForTable_List(qapp), m, 0, 0)
+    ident_img = QImage(220, 34, QImage.Format_ARGB32)
+    ident_img.fill(0x1A2029)
+    _paint_cell(ident_img, StatsIdentityDelegate(qapp), m, 0, 0)
+    assert ident_img != base_img  # two-line paint is real
+    # the bottom half (line 2 territory) is not empty — muted pixels exist
+    colors_bottom = {
+        ident_img.pixelColor(x, y).rgba()
+        for y in range(18, 32)
+        for x in range(0, 220, 4)
+    }
+    assert len(colors_bottom) > 1  # drawn text, not a solid fill

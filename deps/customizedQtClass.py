@@ -41,6 +41,7 @@ from deps.SharedSrc import (
     WHITE_COLOR,
     dut_flag_parser,
     getProperFontColor,
+    getSetting,
     isPass,
     mirDict,
     mirFieldNames,
@@ -48,7 +49,10 @@ from deps.SharedSrc import (
     test_flag_parser,
 )
 from deps.temperature import format_temperature_label  # fork(falbany) issue #30
-from deps.theme import SELECTION_TINT  # fork(falbany): issue #52 — themed selection highlight
+from deps.theme import (
+    SELECTION_TINT,  # fork(falbany): issue #52 — themed selection highlight
+    chip_palette,  # fork(falbany): issue #70 — Cp/Cpk chip tints
+)
 
 _EMPTY_INDEX = QModelIndex()
 
@@ -63,9 +67,9 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
         self.parentWidget = parent
         self.highlightColor = QtGui.QColor(SELECTION_TINT)  # fork(falbany): issue #52
 
-    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
-        # this line causes text color flicking
-        # self.initStyleOption(option, index)
+    def applySelectionMix(self, option: QtWidgets.QStyleOptionViewItem, index):
+        """issue #70: the selected+active highlight-mix block, split out so
+        the stats-table subclasses reuse it before their custom paints."""
         if (
             option.state & QtWidgets.QStyle.StateFlag.State_Selected
             and option.state & QtWidgets.QStyle.StateFlag.State_Active
@@ -81,6 +85,11 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
                     QtGui.QPalette.ColorRole.HighlightedText, self.mixColors(fg)
                 )
             option.palette.setColor(QtGui.QPalette.ColorRole.Highlight, self.mixColors(bg))
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
+        # this line causes text color flicking
+        # self.initStyleOption(option, index)
+        self.applySelectionMix(option, index)
         QStyledItemDelegate.paint(self, painter, option, index)
 
     def getColor(self, index: QModelIndex, isBG=True):
@@ -120,6 +129,125 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
             return QtGui.QColor(r, g, b)
         else:
             return self.highlightColor
+
+
+def band_for_value(text, threshold: float) -> "str | None":
+    """issue #70: the Cp/Cpk chip band for one rendered cell value.
+
+    ``"bad"`` below min(1.0, threshold) — a lenient ``cpk_thrsh`` is never
+    overridden by the hard 1.0 ceiling; ``"warn"`` below the threshold;
+    ``"ok"`` otherwise. ``"N/A"``/``"∞"``/unparsable values get no chip."""
+    f = _parse_float_or_none(str(text)) if text is not None else None
+    if f is None:
+        return None
+    if f < min(1.0, threshold):
+        return "bad"
+    if f < threshold:
+        return "warn"
+    return "ok"
+
+
+def _paintCellBackdrop(delegate, painter, option, index) -> QtWidgets.QStyleOptionViewItem:
+    """issue #70 shared recipe: mix the selection highlight, then draw the
+    item background/chrome WITHOUT text, returning the prepared option for
+    custom foreground painting."""
+    delegate.applySelectionMix(option, index)
+    opt = QtWidgets.QStyleOptionViewItem(option)
+    delegate.initStyleOption(opt, index)
+    opt.text = ""
+    style = opt.widget.style() if opt.widget else QtWidgets.QApplication.style()
+    style.drawControl(
+        QtWidgets.QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget
+    )
+    return opt
+
+
+class StatsIdentityDelegate(StyleDelegateForTable_List):
+    """issue #70: the two-line identity cell of the synthesized Test column.
+
+    Line 1 (``num · name``) semibold in palette(text); line 2 (the muted
+    ``Head 1 · All Sites · File 0`` segments from IDENTITY_LINE2_ROLE) one
+    step smaller in palette(mid). Both elided; compact rows (option rect
+    below 30 px) tighten the leading instead of dropping line 2."""
+
+    COMPACT_ROW_HEIGHT = 30
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
+        opt = _paintCellBackdrop(self, painter, option, index)
+        line1 = index.data(Qt.ItemDataRole.DisplayRole) or ""
+        line2 = index.data(IDENTITY_LINE2_ROLE) or ""
+        compact = opt.rect.height() < self.COMPACT_ROW_HEIGHT
+        rect = opt.rect.adjusted(8, 2, -8, -2)
+
+        font1 = QtGui.QFont(opt.font)
+        font1.setWeight(QtGui.QFont.DemiBold)
+        fm1 = QtGui.QFontMetrics(font1)
+        small = QtGui.QFont(opt.font)
+        small.setPointSizeF(max(opt.font.pointSizeF() - 2.0, 7.0))
+        fm2 = QtGui.QFontMetrics(small)
+        leading = 1 if compact else 2
+
+        elide = Qt.TextElideMode.ElideRight
+        text1 = fm1.elidedText(line1, elide, rect.width())
+        text2 = fm2.elidedText(line2, elide, rect.width())
+
+        painter.save()
+        y = rect.top()
+        painter.setFont(font1)
+        painter.setPen(opt.palette.color(QtGui.QPalette.ColorRole.Text))
+        painter.drawText(rect.left(), y + fm1.ascent(), text1)
+        y += fm1.height() + leading
+        painter.setFont(small)
+        painter.setPen(opt.palette.color(QtGui.QPalette.ColorRole.Mid))
+        painter.drawText(rect.left(), y + fm2.ascent(), text2)
+        painter.restore()
+
+
+class StatsCpkDelegate(StyleDelegateForTable_List):
+    """issue #70: the Cp/Cpk value rendered as a tinted pill that always
+    prints its number. Bands come from band_for_value; colours from
+    theme.chip_palette() (None threshold → the live ``cpk_thrsh`` setting
+    at paint time). ``N/A``/``∞`` fall back to the plain base paint."""
+
+    INSET = 6
+    PAD_X = 9
+
+    def __init__(self, parent, threshold: "float | None" = None):
+        super().__init__(parent)
+        self.threshold = threshold
+
+    def setThreshold(self, threshold: float):
+        self.threshold = threshold
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
+        value = index.data(Qt.ItemDataRole.DisplayRole)
+        thr = self.threshold if self.threshold is not None else getSetting().gen.cpk_thrsh
+        band = band_for_value(value, thr)
+        if band is None:
+            QStyledItemDelegate.paint(self, painter, option, index)
+            return
+
+        opt = _paintCellBackdrop(self, painter, option, index)
+        fm = QtGui.QFontMetrics(opt.font)
+        pill_h = fm.height() + 2
+        pill_w = fm.horizontalAdvance(value) + 2 * self.PAD_X
+        rect = opt.rect
+        pill = QtCore.QRect(
+            rect.right() - self.INSET - pill_w,
+            rect.center().y() - pill_h // 2,
+            pill_w,
+            pill_h,
+        )
+        bg, fg = chip_palette()[band]
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(bg)
+        painter.drawRoundedRect(pill, pill_h // 2, pill_h // 2)
+        painter.setPen(fg)
+        painter.setFont(opt.font)
+        painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, value)
+        painter.restore()
 
 
 def getHS(text: str):

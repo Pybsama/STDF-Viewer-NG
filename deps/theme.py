@@ -47,6 +47,22 @@ SELECTION_TINT = ACCENT
 PICK_SELECTION = "#CC0000"
 PICK_HIGHLIGHT = "#111111"
 
+# Cp/Cpk chip tints (issue #70): (bg rgba tuple, text hex) per theme, drawn
+# as translucent pills over palette(base) so both themes stay legible. The
+# bands live in customizedQtClass.band_for_value (threshold-aware).
+CHIP_COLORS = {
+    "Dark": {
+        "ok": ((52, 199, 89, 41), "#7DDFA0"),
+        "warn": ((254, 123, 0, 43), "#FFA04D"),
+        "bad": ((204, 0, 0, 66), "#FF7B7B"),
+    },
+    "Light": {
+        "ok": ((52, 199, 89, 38), "#1E7F3C"),
+        "warn": ((254, 123, 0, 41), "#A85700"),
+        "bad": ((204, 0, 0, 33), "#B01020"),
+    },
+}
+
 # Semantic chart pens (issue #52): trend mean/median and limit/spec lines.
 # Colors are semantic and stay fixed across the app's UI themes.
 CHART_PENS = {
@@ -435,6 +451,20 @@ def resolve_system_mode() -> str:
     except Exception:
         return "Light"
     return "Light"
+
+
+def chip_palette() -> dict:
+    """The active Cp/Cpk chip tint set (issue #70): ``{"ok": (bg, text), …}``
+    for the resolved theme mode. ``Auto`` resolves the OS like
+    ``apply_saved_theme``; a corrupt value falls back to Light like
+    everywhere else."""
+    mode = getSetting().gen.theme
+    if mode not in ("Light", "Dark"):
+        mode = resolve_system_mode()
+    return {
+        band: (QtGui.QColor(*bg_rgba), QtGui.QColor(text_hex))
+        for band, (bg_rgba, text_hex) in CHIP_COLORS[mode].items()
+    }
 
 
 def apply_saved_theme(app) -> None:
