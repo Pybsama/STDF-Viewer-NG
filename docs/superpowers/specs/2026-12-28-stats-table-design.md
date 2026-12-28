@@ -367,3 +367,25 @@ From the issue, sharpened by the decisions above:
       alignment, chip bands, Cp math, TSV builder, chooser/density/badge wiring);
       suite green; ruff + pylint clean locally on every touched root `deps/*.py`
       module; changelog entry in Unreleased.
+
+## v2 ruling (2026-12-28, after launch testing — user-approved mockup)
+
+Bin Summary, Wafer and Correlation join the stats-table language:
+
+- **Real header lines with bare values**: `getBinStatistics`/`getWaferStatistics`
+  cells stay self-labelled in `DataInterface` (the legacy wafer-map exporter reads
+  them verbatim); the display layer (`bw_bare_table`, `deps/panel/stats_toolbar.py`)
+  derives the header line — fixed columns Yield→Excluded (+ WAFER_ID for wafers) and
+  the union of per-bin columns — with bare values under them. Bin names move into
+  header tooltips; missing columns render an em-dash.
+- **Identity column 0 from their own label shapes** (`split_bw_label`, in
+  `deps/customizedQtClass.py`): bin family / prettified scope, wafer id, correlation
+  pairs split at " × " — the vertical header is retired on every tab;
+  `BinWaferTableModel` gains identity mode (columnCount +1, tuple cells shifted,
+  right-aligned values, left-aligned identity).
+- **The rail, hairlines and the 34/28 px density apply on ALL tabs** (supersedes the
+  earlier "rail stats-only" ruling — that complaint targeted the old coloured-cell
+  layout); the density toggle is enabled everywhere; legacy 35/25 px heights retire.
+- **Bin colour fills stay** (they carry meaning); no Cp/Cpk chips on this data.
+  Correlation sorting is NOT in scope this round (the mockup's caret was
+  aspirational) — a named follow-up.

@@ -26,10 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   xlsx export of the selected rows (never re-queries the data layer), a name-keyed
   column chooser (Test Name hides by default — the identity line already says it)
   and a comfortable/compact density toggle that applies on the spot — reclaiming the
-  standalone toolbar's height on the dock. Correlation, Bin Summary and Wafer tables
-  keep their canonical order,
-  colours and heights; full-report xlsx export is unchanged. Density and hidden
-  columns are session settings; the toolbar strings re-translate with the language.
+  standalone toolbar's height on the dock. Bin Summary, Wafer and Correlation join
+  the same language: a real header line with bare values (the per-bin columns are
+  the union across rows and the bin names live in the header tooltips), the
+  two-line identity column, the rail and the unified row heights, with the bin
+  colour fills kept — while the full-report xlsx export stays byte-identical (it
+  never reads the on-screen tables). Density and hidden columns are session
+  settings; the toolbar strings re-translate with the language.
 - **Correlation tab** (issue #54): the built-but-hidden Correlate view is now a
   real analysis tool — an interactive two-test value scatter with correlation
   statistics, the visual answer to "does this DC value track that AC value?".
