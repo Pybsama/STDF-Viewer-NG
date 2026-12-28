@@ -839,6 +839,9 @@ class Ui_MainWindow:
         self.groupBox_stats.setObjectName("groupBox_stats")
         self.verticalLayout_2 = QtWidgets.QVBoxLayout(self.groupBox_stats)
         self.verticalLayout_2.setObjectName("verticalLayout_2")
+        # issue #70: flush left/right so the stats table's frame aligns with
+        # the chart panel's edge above (the style default ~9px pushed it right)
+        self.verticalLayout_2.setContentsMargins(0, 4, 0, 0)
         # issue #70 (E ruling): no toolbar strip — the copy/export/chooser/
         # density controls live in a vertical rail runtime-built INSIDE the
         # table's viewport by StatsToolbarController (init_DataTable).

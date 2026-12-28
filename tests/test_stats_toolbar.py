@@ -161,6 +161,10 @@ def test_form_has_no_toolbar_strip(qapp):
     assert not hasattr(ui, "stats_count_badge")
     assert not hasattr(ui, "stats_title")
     assert ui.verticalLayout_2.itemAt(0).widget() is ui.dataTable
+    # user ruling: the stats table aligns flush left with the chart panel
+    # above (the group box's default ~9px margin pushed it right)
+    margins = ui.verticalLayout_2.contentsMargins()
+    assert margins.left() == 0 and margins.right() == 0
 
 
 
