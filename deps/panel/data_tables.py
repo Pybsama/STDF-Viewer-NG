@@ -18,12 +18,13 @@ from deps.customizedQtClass import (
     DutSortFilter,
     DutTableColIndex,
     FileFilterProxyModel,
+    StatsRowDelegate,
     StyleDelegateForTable_List,
     TestDataTableModel,
     TestStatisticTableModel,
 )
 from deps.DataInterface import DataInterface
-from deps.panel.stats_toolbar import StatsToolbarController
+from deps.panel.stats_toolbar import StatsToolbarController, apply_stats_table_presentation
 from deps.SharedSrc import (
     DATALOG_QUERY,
     DUT_SUMMARY_QUERY,
@@ -49,7 +50,10 @@ class DataTablesMixin:
         self.tmodel = TestStatisticTableModel()
         self.bwmodel = BinWaferTableModel()
         self.ui.dataTable.setModel(self.tmodel)
-        self.ui.dataTable.setItemDelegate(StyleDelegateForTable_List(self.ui.dataTable))
+        # issue #70: dataTable gets its own delegate — the shared selection
+        # behaviour plus the delegate-painted row hairlines (the grid is off;
+        # Qt has no horizontal-only grid pen)
+        self.ui.dataTable.setItemDelegate(StatsRowDelegate(self.ui.dataTable))
         # issue #70: stats toolbar + table-wide presentation
         self.stats_toolbar_ctl = StatsToolbarController(
             self.ui.dataTable,
@@ -65,9 +69,7 @@ class DataTablesMixin:
             lambda: self.stats_toolbar_ctl.exportSelection(self)
         )
         self.ui.stats_density_btn.toggled.connect(self.stats_toolbar_ctl.setDensityComfortable)
-        self.ui.dataTable.setShowGrid(True)
-        self.ui.dataTable.setGridStyle(Qt.PenStyle.Underline)  # horizontal hairlines only
-        self.ui.dataTable.horizontalHeader().setStretchLastSection(True)
+        apply_stats_table_presentation(self.ui.dataTable)
         self.stats_toolbar_ctl.rebuildColumnMenu()
         self.stats_toolbar_ctl.retranslate()
         # datalog info table

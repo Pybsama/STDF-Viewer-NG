@@ -162,6 +162,32 @@ def _paintCellBackdrop(delegate, painter, option, index) -> QtWidgets.QStyleOpti
     return opt
 
 
+def paint_row_separator(painter, option: QtWidgets.QStyleOptionViewItem) -> None:
+    """issue #70: the stats table's 1 px bottom hairline, palette(mid).
+
+    Qt has no horizontal-only grid pen (``setGridStyle`` styles BOTH grid
+    directions), so the grid is off and every stats delegate draws its own
+    row line — the gridline approach shipped in the first cut crashed
+    startup on the non-existent ``Qt.PenStyle.Underline``."""
+    painter.save()
+    painter.setPen(QtGui.QPen(option.palette.color(QtGui.QPalette.ColorRole.Mid), 1))
+    painter.drawLine(
+        option.rect.left(), option.rect.bottom(), option.rect.right(), option.rect.bottom()
+    )
+    painter.restore()
+
+
+class StatsRowDelegate(StyleDelegateForTable_List):
+    """issue #70: dataTable's default delegate — the shared selection
+    behaviour, text paint, then the row hairline. Only dataTable gets this
+    class; the four other views keep the plain base."""
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
+        self.applySelectionMix(option, index)
+        QStyledItemDelegate.paint(self, painter, option, index)
+        paint_row_separator(painter, option)
+
+
 class StatsIdentityDelegate(StyleDelegateForTable_List):
     """issue #70: the two-line identity cell of the synthesized Test column.
 
@@ -201,6 +227,7 @@ class StatsIdentityDelegate(StyleDelegateForTable_List):
         painter.setPen(opt.palette.color(QtGui.QPalette.ColorRole.Mid))
         painter.drawText(rect.left(), y + fm2.ascent(), text2)
         painter.restore()
+        paint_row_separator(painter, option)
 
 
 class StatsCpkDelegate(StyleDelegateForTable_List):
@@ -225,6 +252,7 @@ class StatsCpkDelegate(StyleDelegateForTable_List):
         band = band_for_value(value, thr)
         if band is None:
             QStyledItemDelegate.paint(self, painter, option, index)
+            paint_row_separator(painter, option)
             return
 
         opt = _paintCellBackdrop(self, painter, option, index)
@@ -248,6 +276,7 @@ class StatsCpkDelegate(StyleDelegateForTable_List):
         painter.setFont(opt.font)
         painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, value)
         painter.restore()
+        paint_row_separator(painter, option)
 
 
 def getHS(text: str):

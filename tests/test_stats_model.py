@@ -279,10 +279,14 @@ def test_chip_delegate_paints_pill(qapp, monkeypatch):
 
 
 def test_chip_delegate_falls_back_for_na(qapp):
+    from deps.customizedQtClass import StatsRowDelegate
+
     m = _chip_model()
+    # reference = the table's own default delegate (base paint + hairline);
+    # the chip delegate must match it exactly when the value gets no chip
     base_img = QImage(120, 34, QImage.Format_ARGB32)
     base_img.fill(0x1A2029)
-    _paint_cell(base_img, StyleDelegateForTable_List(qapp), m, 1, 4)
+    _paint_cell(base_img, StatsRowDelegate(qapp), m, 1, 4)
     chip_img = QImage(120, 34, QImage.Format_ARGB32)
     chip_img.fill(0x1A2029)
     _paint_cell(chip_img, StatsCpkDelegate(qapp, threshold=1.33), m, 1, 4)

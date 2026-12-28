@@ -33,10 +33,11 @@ def test_export_selection_xlsx_roundtrip(tmp_path):
 # Task 6: TSV builder, toolbar controller, form widgets
 # ---------------------------------------------------------------------------
 
-from deps.customizedQtClass import TestStatisticTableModel
+from deps.customizedQtClass import StatsRowDelegate, StyleDelegateForTable_List, TestStatisticTableModel
 from deps.panel.stats_toolbar import COMFORTABLE_ROW_HEIGHT, COMPACT_ROW_HEIGHT, StatsToolbarController, selection_to_tsv
-from PyQt5 import QtCore
+from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QImage, QPainter
 
 
 @pytest.fixture(scope="module")
@@ -151,3 +152,56 @@ def test_form_builds_stats_toolbar_row(qapp):
     for name in ("stats_title", "stats_count_badge", "stats_copy_btn", "stats_export_btn", "stats_columns_btn", "stats_density_btn"):
         assert getattr(ui, name) is not None
     assert ui.stats_density_btn.isCheckable()
+
+
+# ---------------------------------------------------------------------------
+# Launch-path fix (user-reported): the stats-table presentation must run
+# against a bare view without raising, and row separators paint through the
+# delegates (Qt has no horizontal-only grid pen — hairlines are delegate-
+# painted with setShowGrid(False)).
+# ---------------------------------------------------------------------------
+
+
+def test_apply_stats_table_presentation_smoke(qapp):
+    from deps.panel.stats_toolbar import apply_stats_table_presentation
+
+    table = QtWidgets.QTableView()
+    apply_stats_table_presentation(table)  # must not raise (init_DataTable path)
+    assert not table.showGrid()
+    assert table.horizontalHeader().stretchLastSection()
+
+
+def _paint_cell_local(image, delegate, model, row, col):
+    opt = QtWidgets.QStyleOptionViewItem()
+    opt.rect = QtCore.QRect(0, 0, image.width(), image.height())
+    opt.font = QtGui.QFont("Menlo", 10)
+    opt.palette = QtGui.QPalette()
+    opt.state = QtWidgets.QStyle.StateFlag.State_Enabled
+    opt.widget = None
+    painter = QPainter(image)
+    delegate.paint(painter, opt, model.index(row, col))
+    painter.end()
+
+
+def test_stats_delegates_paint_row_separator(qapp):
+    from deps.customizedQtClass import StatsRowDelegate
+
+    m = _toolbar_model()
+    table = QtWidgets.QTableView()
+    table.setModel(m)
+    base_img = QImage(200, 34, QImage.Format_ARGB32)
+    base_img.fill(0x1A2029)
+    _paint_cell_local(base_img, StyleDelegateForTable_List(table), m, 0, 2)
+    sep_img = QImage(200, 34, QImage.Format_ARGB32)
+    sep_img.fill(0x1A2029)
+    _paint_cell_local(sep_img, StatsRowDelegate(table), m, 0, 2)
+    assert sep_img != base_img  # the delegate paints something extra...
+    # ...and it is specifically the bottom hairline: the last pixel row
+    # differs between the two images while the row above it does not
+    bottom_differs = any(
+        sep_img.pixelColor(x, 33) != base_img.pixelColor(x, 33) for x in range(0, 200, 5)
+    )
+    above_equal = all(
+        sep_img.pixelColor(x, 20) == base_img.pixelColor(x, 20) for x in range(0, 200, 5)
+    )
+    assert bottom_differs and above_equal

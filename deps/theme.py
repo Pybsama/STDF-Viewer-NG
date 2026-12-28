@@ -197,11 +197,11 @@ APP_QSS = (
     " color: palette(text); border: none;"
     " border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
     " padding: 5px 8px; }"
-    # issue #70: the stats table reads flat — no zebra, horizontal hairlines
-    # only, a small muted header, and its own toolbar strip. Scoped to the
+    # issue #70: the stats table reads flat — no zebra, a small muted
+    # header, and its own toolbar strip. Row hairlines are delegate-painted
+    # (the grid is off; Qt has no horizontal-only grid pen). Scoped to the
     # objectNames so every other table keeps the global look above.
-    "QTableView#dataTable { alternate-background-color: transparent;"
-    " gridline-color: palette(mid); }"
+    "QTableView#dataTable { alternate-background-color: transparent; }"
     "QTableView#dataTable QHeaderView::section {"
     " font-size: 11px; color: palette(mid); padding: 6px 10px; }"
     "QWidget#stats_toolbar { background-color: palette(window);"

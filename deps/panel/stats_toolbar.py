@@ -16,6 +16,16 @@ COMFORTABLE_ROW_HEIGHT = 34
 COMPACT_ROW_HEIGHT = 28
 
 
+def apply_stats_table_presentation(table) -> None:
+    """The dataTable-wide presentation (issue #70): no built-in grid — the
+    row separators are delegate-painted hairlines (Qt has no horizontal-only
+    grid pen) — and the last column stretches into the dead space. Called
+    once from ``init_DataTable``; lives here so the launch path has a
+    directly testable function."""
+    table.setShowGrid(False)
+    table.horizontalHeader().setStretchLastSection(True)
+
+
 def _tr(text: str) -> str:
     return QtWidgets.QApplication.translate("stats_toolbar", text)
 
