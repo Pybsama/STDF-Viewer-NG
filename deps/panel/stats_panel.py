@@ -11,6 +11,13 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QHeaderView
 
 from deps.SharedSrc import getSetting, parseTestString, tab
+from deps.customizedQtClass import StatsCpkDelegate, StatsIdentityDelegate
+
+# issue #70: data columns that right-align and sort numerically, matched by
+# untranslated header NAME (MPR/FTR insertions shift indexes, never names)
+NUMERIC_DATA_COLS = frozenset(
+    ["Low Limit", "High Limit", "Fail Num", "Cp", "Cpk", "Average", "Median", "St. Dev.", "Min", "Max"]
+)
 
 
 class StatsPanelMixin:
@@ -21,7 +28,111 @@ class StatsPanelMixin:
     marker and its cpk-threshold reset. Reads host state MyWindow still owns
     (ui, data_interface, tmodel, bwmodel, sim_list, tr, the
     getChecked*/isKeepAllRuns selection helpers, the _active*Exclusion
-    filters, and the _correlationStatsRows cache the Correlate tab fills)."""
+    filters, and the _correlationStatsRows cache the Correlate tab fills).
+    Issue #70 adds the per-tab stats-table treatment: identity + chip
+    delegates, a sortable header with persisted sort, the hidden-column
+    map, toolbar title/badge and the button enablement matrix."""
+
+    # issue #70: last user stats sort (view column, order) — survives tab
+    # switches and refills; class-level defaults keep duck-typed hosts honest
+    _stats_sort = None
+    _applying_sort = False
+    _sort_wired = False
+    _chip_cols: "list[int]" = []
+    _identity_delegate = None
+    _chip_delegates: "dict[int, StatsCpkDelegate]" = {}
+
+    def _clearStatsColumnDelegates(self):
+        """Reset the per-column delegates the stats branch installed (their
+        columns shift with every MPR/FTR header set and they must never
+        leak onto the bwmodel tabs). The Python references are dropped too —
+        Qt does not own these delegates (StyleDelegateForTable_List never
+        parents them), so sip deletes them once the last reference dies."""
+        table = self.ui.dataTable
+        table.setItemDelegateForColumn(0, None)
+        for col in self._chip_cols:
+            table.setItemDelegateForColumn(col, None)
+        self._chip_cols = []
+        self._identity_delegate = None
+        self._chip_delegates = {}
+
+    def _onSortIndicatorChanged(self, column: int, order):
+        """Capture the last USER sort (the _applying_sort guard skips the
+        programmatic re-apply)."""
+        if self._applying_sort:
+            return
+        self._stats_sort = (int(column), order)
+
+    def _renderStatsTab(self, HHeader: "list[str]"):
+        """issue #70: the shared stats-tab treatment — numeric columns,
+        identity + chip delegates, sortable header with the persisted sort,
+        hidden columns, density rows and toolbar refresh."""
+        table = self.ui.dataTable
+        horizontalHeader = table.horizontalHeader()
+        verticalHeader = table.verticalHeader()
+
+        self.tmodel.setNumericColumns(
+            {HHeader.index(name) for name in NUMERIC_DATA_COLS if name in HHeader}
+        )
+        self._clearStatsColumnDelegates()
+        # keep Python references — the view does not own these delegates and
+        # an unreferenced one is deleted by sip mid-layout (segfault source)
+        self._identity_delegate = StatsIdentityDelegate(table)
+        table.setItemDelegateForColumn(0, self._identity_delegate)
+        self._chip_cols = [HHeader.index("Cp") + 1, HHeader.index("Cpk") + 1]
+        for col in self._chip_cols:
+            delegate = StatsCpkDelegate(table)
+            self._chip_delegates[col] = delegate
+            table.setItemDelegateForColumn(col, delegate)
+
+        if not self._sort_wired:
+            self._sort_wired = True
+            horizontalHeader.sortIndicatorChanged.connect(self._onSortIndicatorChanged)
+        table.setSortingEnabled(True)
+        self._applying_sort = True
+        try:
+            if self._stats_sort is not None and self._stats_sort[0] < self.tmodel.columnCount():
+                col, order = self._stats_sort
+                self.tmodel.sort(col, order)
+                horizontalHeader.setSortIndicator(col, order)
+            else:
+                horizontalHeader.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        finally:
+            self._applying_sort = False
+
+        verticalHeader.setVisible(False)
+        verticalHeader.setDefaultSectionSize(self.stats_toolbar_ctl.row_height())
+        verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
+
+        self.stats_toolbar_ctl.setTitle(self.tr("Test Statistics"))
+        self.stats_toolbar_ctl.setRowCount(self.tmodel.rowCount())
+        self.stats_toolbar_ctl.seed_default_hidden([self.tr("Test Name")])
+        self.stats_toolbar_ctl.rebuildColumnMenu()
+        self.stats_toolbar_ctl.apply_hidden_map()
+        self.stats_toolbar_ctl.setButtonsEnabled(True, True)
+
+    def _renderBwmodelTab(self, title: str, chooser: bool, density: bool):
+        """issue #70: the shared bwmodel-tab treatment — no sorting, the
+        vertical header back, plain delegates, toolbar title/badge and the
+        button enablement matrix."""
+        table = self.ui.dataTable
+        self._clearStatsColumnDelegates()
+        table.setSortingEnabled(False)
+        # clearing the caret also emits sortIndicatorChanged — keep it from
+        # clobbering the stored stats sort
+        self._applying_sort = True
+        try:
+            table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        finally:
+            self._applying_sort = False
+        verticalHeader = table.verticalHeader()
+        verticalHeader.setVisible(True)
+        verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
+        self.stats_toolbar_ctl.setTitle(self.tr(title))
+        self.stats_toolbar_ctl.setRowCount(self.bwmodel.rowCount())
+        self.stats_toolbar_ctl.rebuildColumnMenu()
+        self.stats_toolbar_ctl.apply_hidden_map()
+        self.stats_toolbar_ctl.setButtonsEnabled(chooser, density)
 
     def updateStatTableContent(self):
         if self.data_interface is None:
@@ -66,13 +177,12 @@ class StatsPanelMixin:
             self.tmodel.setVHeader(d["VHeader"])
 
             horizontalHeader.setVisible(True)
-            verticalHeader.setVisible(True)
-            verticalHeader.setDefaultSectionSize(25)
-            verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
 
             # activate test statistc model
             self.ui.dataTable.setModel(self.tmodel)
             self.tmodel.layoutChanged.emit()
+            # issue #70: identity + chips + sortable header + toolbar
+            self._renderStatsTab(HHeader)
 
         elif tabType == tab.Correlate:
             # issue #54: one row per built pair — n, Pearson r,
@@ -117,12 +227,13 @@ class StatsPanelMixin:
             self.bwmodel.setVHeader(vheader)
             self.bwmodel.setColorDict(settings.color.hbin_colors, settings.color.sbin_colors)
             horizontalHeader.setVisible(bool(grid))
-            verticalHeader.setVisible(True)
-            verticalHeader.setDefaultSectionSize(25)
-            verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
             # activate bin wafer model
             self.ui.dataTable.setModel(self.bwmodel)
             self.bwmodel.layoutChanged.emit()
+            # issue #70: correlation keeps its vertical header and chooser,
+            # but has no sortable header and no density rows of its own
+            self._renderBwmodelTab("Correlation", chooser=True, density=False)
+            verticalHeader.setDefaultSectionSize(25)
 
         else:
             if tabType == tab.Bin:
@@ -154,13 +265,16 @@ class StatsPanelMixin:
             self.bwmodel.setColorDict(settings.color.hbin_colors, settings.color.sbin_colors)
 
             horizontalHeader.setVisible(False)
-            verticalHeader.setVisible(True)
-            verticalHeader.setDefaultSectionSize(35)
-            verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
 
             # activate bin wafer model
             self.ui.dataTable.setModel(self.bwmodel)
             self.bwmodel.layoutChanged.emit()
+            # issue #70: bin/wafer keep canonical order and 35 px rows; the
+            # toolbar loses chooser + density there
+            self._renderBwmodelTab(
+                "Bin Summary" if tabType == tab.Bin else "Wafer", chooser=False, density=False
+            )
+            verticalHeader.setDefaultSectionSize(35)
 
         # resize table cell by its contents
         horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)  # pylint: disable=no-member

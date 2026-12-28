@@ -308,8 +308,12 @@ def test_no_b_selection_builds_nothing(main_window_module, qapp):
 
 def _stats_host(corr_host):
     """corr_host + the real bwmodel + stubbed selection helpers so
-    updateStatTableContent runs unbound (house pattern)."""
+    updateStatTableContent runs unbound (house pattern). Issue #70 adds the
+    bwmodel-tab treatment — the host carries the mixin helpers (bound off
+    MyWindow) and a stub toolbar controller."""
     from deps.customizedQtClass import BinWaferTableModel
+    from deps.panel.stats_panel import StatsPanelMixin
+    import types
 
     corr_host.bwmodel = BinWaferTableModel()
     corr_host.data_interface = object()  # stats guard only; Correlate branch never calls it
@@ -319,6 +323,23 @@ def _stats_host(corr_host):
     corr_host._activeResultExclusion = lambda f: None
     corr_host._activeManualExclusion = lambda f: None
     corr_host.isKeepAllRuns = lambda: False
+    corr_host._stats_sort = None
+    corr_host._applying_sort = False
+    corr_host._chip_cols = []
+    corr_host._identity_delegate = None
+    corr_host._chip_delegates = {}
+    corr_host.stats_toolbar_ctl = types.SimpleNamespace(
+        setTitle=lambda *_: None,
+        setRowCount=lambda *_: None,
+        rebuildColumnMenu=lambda: None,
+        apply_hidden_map=lambda: None,
+        setButtonsEnabled=lambda *a: None,
+        columns_btn=types.SimpleNamespace(isEnabled=lambda: True),
+        density_btn=types.SimpleNamespace(isEnabled=lambda: True),
+    )
+    for name, fn in vars(StatsPanelMixin).items():
+        if name.startswith("_render") or name == "_clearStatsColumnDelegates":
+            setattr(corr_host, name, types.MethodType(fn, corr_host))
     corr_host.ui.tabControl.setCurrentIndex(
         corr_host.ui.tabControl.indexOf(corr_host.ui.correlation_tab)
     )

@@ -1035,7 +1035,12 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
                         numeric_count += 1
                     else:
                         break
-                perm[:numeric_count] = reversed(perm[:numeric_count])
+                if numeric_count == 0:
+                    # pure text column — no pinned tail, reverse everything
+                    perm.reverse()
+                else:
+                    # mixed numeric column — non-parsables stay pinned last
+                    perm[:numeric_count] = reversed(perm[:numeric_count])
         self.content = [self.content[i] for i in perm]
         self._identity = [self._identity[i] for i in perm]
         self.vheader = [self.vheader[i] for i in perm]
