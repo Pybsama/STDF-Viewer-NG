@@ -28,7 +28,7 @@ from deps.ui.forms.stdfViewer_MainWindows import (
     Ui_MainWindow,
 )
 from deps.workspace import (
-    FILTERS_DOCK_LEFT_MARGIN_PX,
+    DOCK_SIDE_MARGIN_PX,
     FILTERS_SHORTCUT,
     RESET_LAYOUT_SHORTCUT,
     SELECTION_DOCK_OBJECT_NAME,
@@ -726,7 +726,10 @@ class TestFiltersDesignPolish:
         _, ui, _ = workspace_window
         splitter = ui.Selection_splitter
         margins = splitter.contentsMargins()
-        assert margins.left() == FILTERS_DOCK_LEFT_MARGIN_PX > 0
+        # 2026-12-28 ruling: 4px symmetric on BOTH sides so any dock keeps
+        # its frame wherever it is moved
+        assert margins.left() == DOCK_SIDE_MARGIN_PX == 4
+        assert margins.right() == DOCK_SIDE_MARGIN_PX
 
     def test_stats_dock_content_right_margin(self, workspace_window):
         """issue #70 (user ruling): the stats table pulls in from the
@@ -735,10 +738,11 @@ class TestFiltersDesignPolish:
         chart panel lives in), so the inset lives on the dock's content
         (the group box), mirroring the Filters' left margin."""
         window, ui, workspace = workspace_window
-        from deps.workspace import STATS_DOCK_RIGHT_MARGIN_PX
+        from deps.workspace import DOCK_SIDE_MARGIN_PX
 
         dock_layout = workspace.stats_dock.widget().layout()
-        assert dock_layout.contentsMargins().right() == STATS_DOCK_RIGHT_MARGIN_PX > 0
+        assert dock_layout.contentsMargins().left() == DOCK_SIDE_MARGIN_PX == 4
+        assert dock_layout.contentsMargins().right() == DOCK_SIDE_MARGIN_PX
         assert dock_layout.itemAt(0).widget() is ui.groupBox_stats
 
     def test_chart_panel_right_margin(self, workspace_window):
@@ -747,7 +751,7 @@ class TestFiltersDesignPolish:
         runtime — the workspace makes tabControl the central widget — so the
         inset lives on the live tab control."""
         window, ui, workspace = workspace_window
-        from deps.workspace import WINDOW_CONTENT_RIGHT_MARGIN_PX
+        from deps.workspace import DOCK_SIDE_MARGIN_PX
 
         # the tab control ignores setContentsMargins (style-driven pane
         # layout), so the margin rides a wrapper central widget — the same
@@ -755,7 +759,8 @@ class TestFiltersDesignPolish:
         central = window.centralWidget()
         assert central is not ui.tabControl
         central_layout = central.layout()
-        assert central_layout.contentsMargins().right() == WINDOW_CONTENT_RIGHT_MARGIN_PX > 0
+        assert central_layout.contentsMargins().left() == DOCK_SIDE_MARGIN_PX == 4
+        assert central_layout.contentsMargins().right() == DOCK_SIDE_MARGIN_PX
         assert central_layout.itemAt(0).widget() is ui.tabControl
 
     def test_all_collapsed_slack_sits_below_the_last_section(

@@ -52,18 +52,11 @@ RESTORE_COLLAPSED_SLACK_PX = 8
 # frame-to-page inset) — an 8 px run, stable across 300-400 px docks,
 # 1200-1920 px windows and the Fusion style. LEFT only: the right side
 # already has its gap.
-FILTERS_DOCK_LEFT_MARGIN_PX = 8
-
-# issue #70 (user ruling): the stats dock's content pulls in from the
-# window's RIGHT edge by the same house margin — the bottom dock area spans
-# the full window width (wider than the central widget the chart panel
-# lives in), so the central layout's right margin cannot reach it; the
-# inset lives on the dock's content group box, mirroring the Filters left.
-STATS_DOCK_RIGHT_MARGIN_PX = 8
-
-# the chart panel (tab control = the runtime central widget) pulls in from
-# the right edge by the same house margin
-WINDOW_CONTENT_RIGHT_MARGIN_PX = 8
+# issue #70 (2026-12-28 ruling, supersedes the asymmetric 8px margins):
+# every dock/panel content carries a SYMMETRIC 4px horizontal inset so the
+# frame stays consistent wherever a dock is moved — the Filters splitter,
+# the chart tabs' central wrapper and the stats dock's wrapper all use it.
+DOCK_SIDE_MARGIN_PX = 4
 
 DEFAULT_COLLAPSED: dict[str, bool] = {
     # fork(falbany): issue #69 — keyed by section objectName (also the
@@ -216,7 +209,7 @@ class Workspace:
         # the title flips, so the inset must NOT live on the group box
         stats_content = QtWidgets.QWidget()
         stats_content_layout = QtWidgets.QHBoxLayout(stats_content)
-        stats_content_layout.setContentsMargins(0, 0, STATS_DOCK_RIGHT_MARGIN_PX, 0)
+        stats_content_layout.setContentsMargins(DOCK_SIDE_MARGIN_PX, 0, DOCK_SIDE_MARGIN_PX, 0)
         stats_content_layout.setSpacing(0)
         stats_content_layout.addWidget(ui.groupBox_stats)
         self.stats_dock.setWidget(stats_content)
@@ -230,7 +223,7 @@ class Workspace:
         # stacking is untouched: QSplitter lays its children inside
         # contentsRect, so the y positions and the sum(sizes) height math
         # stay as pinned and the dock grows the margin wider.
-        ui.Selection_splitter.setContentsMargins(FILTERS_DOCK_LEFT_MARGIN_PX, 0, 0, 0)
+        ui.Selection_splitter.setContentsMargins(DOCK_SIDE_MARGIN_PX, 0, DOCK_SIDE_MARGIN_PX, 0)
 
         # fork(falbany): issue #69 — the stock title bar stays: a custom
         # grip strip was tried (issue #69, discarded 2026-12-22 after live
@@ -262,7 +255,7 @@ class Workspace:
         chart_content = QtWidgets.QWidget()
         chart_content_layout = QtWidgets.QHBoxLayout(chart_content)
         chart_content_layout.setContentsMargins(
-            0, 0, WINDOW_CONTENT_RIGHT_MARGIN_PX, 0
+            DOCK_SIDE_MARGIN_PX, 0, DOCK_SIDE_MARGIN_PX, 0
         )
         chart_content_layout.setSpacing(0)
         chart_content_layout.addWidget(ui.tabControl)
