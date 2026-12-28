@@ -896,9 +896,9 @@ class TestStatsTableQSS:
         qss = build_app_stylesheet(mode)
         assert "QTableView#dataTable { alternate-background-color: transparent;" in qss
         assert "QTableView#dataTable QHeaderView::section {" in qss
-        assert "QWidget#stats_toolbar {" in qss
-        assert "QLabel#stats_count_badge {" in qss
-        assert "QWidget#stats_toolbar QToolButton {" in qss
+        assert "QWidget#stats_rail { background-color: palette(button);" in qss
+        assert "QLabel#stats_rail_count {" in qss
+        assert "QWidget#stats_rail QToolButton {" in qss
 
     def test_global_header_rule_unchanged(self):
         qss = build_app_stylesheet("Dark")
@@ -916,5 +916,5 @@ class TestStatsTableQSS:
         qss = build_app_stylesheet("Dark")
         assert "QTableView#dataTable QHeaderView::section {"
         assert 'font-size: 11px; color: palette(text); font-weight: 600;' in qss
-        assert "QLabel#stats_count_badge {" in qss
-        assert "padding: 2px 6px; }" in qss  # tighter tool buttons
+        assert "QLabel#stats_rail_count {" in qss
+        assert "QWidget#stats_rail QToolButton { background: transparent;" in qss

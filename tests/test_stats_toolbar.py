@@ -67,16 +67,13 @@ def _controller(qapp, model=None):
         model = _toolbar_model()
     table = QtWidgets.QTableView()
     table.setModel(model)
-    badge = QtWidgets.QLabel()
-    btns = {name: QtWidgets.QToolButton() for name in ("copy", "export", "columns", "density")}
-    btns["density"].setCheckable(True)  # the form makes it checkable
-    ctl = StatsToolbarController(table, badge, btns["copy"], btns["export"], btns["columns"], btns["density"])
-    btns["density"].toggled.connect(ctl.setDensityComfortable)  # init_DataTable's wiring
-    return ctl, table, badge, btns
+    ctl = StatsToolbarController(table)
+    ctl.density_btn.toggled.connect(ctl.setDensityComfortable)  # init_DataTable's wiring
+    return ctl, table
 
 
 def test_selection_to_tsv_disjoint_cells(qapp):
-    ctl, table, _badge, _btns = _controller(qapp)
+    ctl, table = _controller(qapp)
     sel = table.selectionModel()
     for r, c in [(0, 0), (0, 2), (1, 1)]:
         sel.select(table.model().index(r, c), QtCore.QItemSelectionModel.SelectionFlag.Select)
@@ -84,26 +81,26 @@ def test_selection_to_tsv_disjoint_cells(qapp):
     assert selection_to_tsv(sel, table.model()) == "1136 · sim3 ref\tV\nother test"
 
 
-def test_controller_badge_and_density(qapp):
-    ctl, _table, badge, btns = _controller(qapp)
+def test_controller_badge_and_density(qapp):  # noqa: C901
+    ctl, _table = _controller(qapp)
     ctl.setRowCount(12)
-    assert badge.text() == "12 rows"
+    assert ctl.badge_label.text() == "12"
     ctl.setRowCount(0)
-    assert badge.text() == "0 rows"
+    assert ctl.badge_label.text() == "0"
     assert ctl.row_height() == COMFORTABLE_ROW_HEIGHT == 34
-    btns["density"].setChecked(True)  # the checked=comfortable contract
+    ctl.density_btn.setChecked(True)  # the checked=comfortable contract
     assert ctl.density_comfortable is True
     new_h = ctl.toggleDensity()
     assert new_h == COMPACT_ROW_HEIGHT == 28
     assert ctl.row_height() == 28
     ctl.setButtonsEnabled(False, False)
-    assert not btns["columns"].isEnabled() and not btns["density"].isEnabled()
+    assert not ctl.columns_btn.isEnabled() and not ctl.density_btn.isEnabled()
     ctl.setButtonsEnabled(True, False)
-    assert btns["columns"].isEnabled() and not btns["density"].isEnabled()
+    assert ctl.columns_btn.isEnabled() and not ctl.density_btn.isEnabled()
 
 
 def test_column_menu_hidden_map_survives_rebuild(qapp):
-    ctl, table, _badge, _btns = _controller(qapp)
+    ctl, table = _controller(qapp)
     ctl.seed_default_hidden(["Test Name"])
     ctl.rebuildColumnMenu()
     ctl.apply_hidden_map()
@@ -111,21 +108,21 @@ def test_column_menu_hidden_map_survives_rebuild(qapp):
     ctl.rebuildColumnMenu()  # a later refill rebuilds the menu
     ctl.apply_hidden_map()
     assert table.isColumnHidden(1)  # the map survives
-    actions = _btns["columns"].menu().actions()
+    actions = ctl.columns_btn.menu().actions()
     assert len(actions) == 5
     assert actions[1].isChecked() is False and actions[2].isChecked() is True
 
 
 def test_column_menu_guard_last_visible(qapp):
-    ctl, table, _badge, _btns = _controller(qapp)
+    ctl, table = _controller(qapp)
     ctl.rebuildColumnMenu()
     ctl.apply_hidden_map()
-    actions = _btns["columns"].menu().actions()
+    actions = ctl.columns_btn.menu().actions()
     for act in actions[:-1]:
         act.setChecked(False)
     ctl.apply_hidden_map()
     ctl.rebuildColumnMenu()  # re-derive the guard from the live view
-    actions = _btns["columns"].menu().actions()
+    actions = ctl.columns_btn.menu().actions()
     visible = [act for act in actions if act.isChecked()]
     assert len(visible) == 1
     assert not visible[0].isEnabled()  # the last visible column cannot hide
@@ -136,7 +133,7 @@ def test_export_selection_uses_full_rows(qapp, monkeypatch, tmp_path):
     captured = {}
     monkeypatch.setattr(st, "export_selection_xlsx", lambda path, headers, rows: captured.update(path=path, headers=headers, rows=rows))
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(tmp_path / "sel.xlsx"), "")))
-    ctl, table, _badge, _btns = _controller(qapp)
+    ctl, table = _controller(qapp)
     m = table.model()
     for r in range(m.rowCount()):
         table.selectionModel().select(m.index(r, 0), QtCore.QItemSelectionModel.SelectionFlag.Select | QtCore.QItemSelectionModel.SelectionFlag.Rows)
@@ -153,27 +150,18 @@ def test_export_selection_uses_full_rows(qapp, monkeypatch, tmp_path):
     ctl.exportSelection(None)  # hidden column still exported
 
 
-def test_form_builds_stats_toolbar_row(qapp):
+def test_form_has_no_toolbar_strip(qapp):
+    """E ruling: the toolbar strip is gone from the form; the rail is
+    runtime-built inside the table's viewport."""
     from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
     ui = Ui_MainWindow()
     win = QtWidgets.QMainWindow()
     ui.setupUi(win)
-    assert ui.stats_toolbar.objectName() == "stats_toolbar"
-    assert ui.verticalLayout_2.itemAt(0).widget() is ui.stats_toolbar
-    for name in ("stats_count_badge", "stats_copy_btn", "stats_export_btn", "stats_columns_btn", "stats_density_btn"):
-        assert getattr(ui, name) is not None
-    assert not hasattr(ui, "stats_title")  # dock title already names it
-    margins = ui.horizontalLayout_stats_toolbar.contentsMargins()
-    assert (margins.top(), margins.bottom()) == (2, 2)  # reduced strip height
-    assert ui.stats_density_btn.isCheckable()
+    assert not hasattr(ui, "stats_toolbar")
+    assert not hasattr(ui, "stats_count_badge")
+    assert not hasattr(ui, "stats_title")
+    assert ui.verticalLayout_2.itemAt(0).widget() is ui.dataTable
 
-
-# ---------------------------------------------------------------------------
-# Launch-path fix (user-reported): the stats-table presentation must run
-# against a bare view without raising, and row separators paint through the
-# delegates (Qt has no horizontal-only grid pen — hairlines are delegate-
-# painted with setShowGrid(False)).
-# ---------------------------------------------------------------------------
 
 
 def test_apply_stats_table_presentation_smoke(qapp):
@@ -243,7 +231,7 @@ def test_export_selection_on_bwmodel_tab(qapp, monkeypatch, tmp_path):
     model.setColumnCount(2)
     model.setHHeader(["Count", "Percent"])
     model.setVHeader(["Hardware Bin / Head1 / All Sites"])
-    ctl, table, _badge, _btns = _controller(qapp, model)
+    ctl, table = _controller(qapp, model)
     table.selectionModel().select(model.index(0, 0), QtCore.QItemSelectionModel.SelectionFlag.Select)
     ctl.exportSelection(None)
     assert captured["headers"][0] == "Row"
@@ -262,7 +250,7 @@ def test_export_selection_writes_only_selected_rows(qapp, monkeypatch, tmp_path)
     monkeypatch.setattr(st, "export_selection_xlsx", lambda path, headers, rows: captured.update(path=path, headers=headers, rows=rows))
     dialogs = []
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (dialogs.append(True) or (str(tmp_path / "sel.xlsx"), ""))))
-    ctl, table, _badge, _btns = _controller(qapp)
+    ctl, table = _controller(qapp)
     ctl.exportSelection(None)  # empty selection → no dialog, no write
     assert not captured and not dialogs
     m = table.model()
@@ -275,10 +263,10 @@ def test_export_selection_writes_only_selected_rows(qapp, monkeypatch, tmp_path)
 def test_density_button_checked_means_comfortable(qapp):
     """I-2: checked = comfortable (plan) — the session starts comfortable
     AND checked, so the first click flips to compact."""
-    ctl, _table, _badge, btns = _controller(qapp)
-    btns["density"].setChecked(True)  # init_DataTable's contract
+    ctl, _table = _controller(qapp)
+    ctl.density_btn.setChecked(True)  # init_DataTable's contract
     assert ctl.density_comfortable is True and ctl.row_height() == 34
-    btns["density"].setChecked(False)
+    ctl.density_btn.setChecked(False)
     assert ctl.density_comfortable is False and ctl.row_height() == 28
 
 
@@ -304,21 +292,21 @@ def test_row_hairline_only_in_identity_mode(qapp):
 
 
 def test_columns_button_opens_menu_on_plain_click(qapp):
-    ctl, _table, _badge, btns = _controller(qapp)
+    ctl, _table = _controller(qapp)
     assert (
-        btns["columns"].popupMode()
+        ctl.columns_btn.popupMode()
         == QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
     )
 
 
 def test_copy_export_enabled_follow_selection(qapp):
-    ctl, table, _badge, btns = _controller(qapp)
+    ctl, table = _controller(qapp)
     ctl.updateCopyExportEnabled()
-    assert not btns["copy"].isEnabled() and not btns["export"].isEnabled()
+    assert not ctl.copy_btn.isEnabled() and not ctl.export_btn.isEnabled()
     m = table.model()
     table.selectionModel().select(m.index(0, 0), QtCore.QItemSelectionModel.SelectionFlag.Select)
     ctl.updateCopyExportEnabled()
-    assert btns["copy"].isEnabled() and btns["export"].isEnabled()
+    assert ctl.copy_btn.isEnabled() and ctl.export_btn.isEnabled()
 
 
 def test_identity_delegate_fits_two_lines_in_row(qapp):
@@ -345,9 +333,9 @@ def test_column_menu_labels_are_readable(qapp):
     """User report: the chooser works but is not intuitive — the labels were
     the header's UPPERCASE display strings. The menu now shows the raw-case
     names (title case, like the exports) under a hint section."""
-    ctl, _table, _badge, btns = _controller(qapp)
+    ctl, _table = _controller(qapp)
     ctl.rebuildColumnMenu()
-    menu = btns["columns"].menu()
+    menu = ctl.columns_btn.menu()
     actions = [a for a in menu.actions() if not a.isSeparator()]
     texts = [a.text() for a in actions]
     assert texts[:3] == ["Test", "Test Name", "Unit"]  # NOT "TEST NAME"/"UNIT"
@@ -391,7 +379,7 @@ def test_identity_text_span_fits_row_comfortably(qapp):
 def test_density_applies_immediately(qapp):
     """Clicking Density must change the row heights NOW, not on the next
     refresh."""
-    ctl, table, _badge, _btns = _controller(qapp)
+    ctl, table = _controller(qapp)
     vh = table.verticalHeader()
     vh.setDefaultSectionSize(34)
     ctl.setDensityComfortable(False)
@@ -402,19 +390,19 @@ def test_density_applies_immediately(qapp):
 
 
 def test_toolbar_buttons_are_icon_only(qapp):
-    ctl, _table, _badge, btns = _controller(qapp)
-    for name in ("copy", "export", "columns", "density"):
-        btn = btns[name]
+    ctl, _table = _controller(qapp)
+    for btn in (ctl.copy_btn, ctl.export_btn, ctl.columns_btn, ctl.density_btn):
         assert btn.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
         assert not btn.icon().isNull()
-    ctl.retranslate()  # theme/language switch regenerates the icons
-    assert not btns["copy"].icon().isNull()
+        assert btn.parentWidget() is ctl.rail
+    ctl.retranslate()  # re-render keeps the icons
+    assert not ctl.copy_btn.icon().isNull()
 
 
 def test_no_redundant_title_label(qapp):
     """The dock title already says 'Test Statistics' — the toolbar carries
     only the badge (no second title)."""
-    ctl, _table, _badge, _btns = _controller(qapp)
+    ctl, _table = _controller(qapp)
     assert not hasattr(ctl, "title_label")
     assert not hasattr(ctl, "setTitle")
 
@@ -423,7 +411,7 @@ def test_icons_recolor_on_theme_change(qapp):
     """User report: icons baked at startup stay light-theme ink on the dark
     background. The icon engine must repaint with the CURRENT palette — a
     theme switch recolors every glyph."""
-    ctl, _table, _badge, btns = _controller(qapp)
+    ctl, _table = _controller(qapp)
     dark = QtGui.QPalette()
     dark.setColor(QtGui.QPalette.ColorRole.WindowText, QtGui.QColor("#E7ECF3"))
     dark.setColor(
@@ -434,7 +422,7 @@ def test_icons_recolor_on_theme_change(qapp):
     dark.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor("#11151B"))
     qapp.setPalette(dark)
     try:
-        img = btns["copy"].icon().pixmap(32, 32).toImage()
+        img = ctl.copy_btn.icon().pixmap(32, 32).toImage()
         bright = any(
             img.pixelColor(x, y) == QtGui.QColor("#E7ECF3")
             for y in range(32)
@@ -442,7 +430,7 @@ def test_icons_recolor_on_theme_change(qapp):
         )
         assert bright, "icon still painted with the old palette"
         # disabled mode dims properly instead of vanishing on dark ground
-        img_dis = btns["copy"].icon().pixmap(32, 32, QtGui.QIcon.Mode.Disabled).toImage()
+        img_dis = ctl.copy_btn.icon().pixmap(32, 32, QtGui.QIcon.Mode.Disabled).toImage()
         dim_ink = any(
             img_dis.pixelColor(x, y) == QtGui.QColor("#7C8797")
             for y in range(32)
@@ -451,3 +439,64 @@ def test_icons_recolor_on_theme_change(qapp):
         assert dim_ink, "disabled icon must use the palette's Disabled text colour"
     finally:
         qapp.setPalette(QtGui.QPalette())
+
+
+# ---------------------------------------------------------------------------
+# E ruling: the toolbar becomes a left vertical rail inside the viewport.
+# ---------------------------------------------------------------------------
+
+
+def test_rail_builds_and_anchors_left(qapp):
+    ctl, table = _controller(qapp)
+    table.resize(400, 200)
+    table.show()
+    qapp.processEvents()
+    rail = ctl.rail
+    assert rail.parentWidget() is table.viewport()
+    assert not rail.isHidden()
+    assert rail.width() == StatsToolbarController.RAIL_WIDTH == 30
+    assert rail.pos().x() == 0
+    assert rail.height() == table.viewport().height()
+
+
+def test_rail_follows_viewport_resize(qapp):
+    ctl, table = _controller(qapp)
+    table.resize(400, 200)
+    table.show()
+    qapp.processEvents()
+    table.resize(400, 320)
+    qapp.processEvents()
+    assert ctl.rail.height() == table.viewport().height()
+
+
+def test_rail_badge_counts_and_buttons_exist(qapp):
+    ctl, _table = _controller(qapp)
+    ctl.setRowCount(7)
+    assert ctl.badge_label.text() == "7"
+    for attr in ("copy_btn", "export_btn", "columns_btn", "density_btn"):
+        btn = getattr(ctl, attr)
+        assert btn.parentWidget() is ctl.rail
+
+
+def test_identity_delegate_indents_under_rail(qapp):
+    """The identity text must clear the 30 px rail: leftmost ink starts
+    right of the inset."""
+    from deps.customizedQtClass import StatsIdentityDelegate
+
+    m = _toolbar_model()
+    img = QImage(220, 60, QImage.Format_ARGB32)
+    img.fill(0xFF00FF)
+    opt = QtWidgets.QStyleOptionViewItem()
+    opt.rect = QtCore.QRect(0, 0, 220, 34)
+    opt.font = QtGui.QFont("Menlo", 10)
+    opt.palette = QtGui.QPalette()
+    opt.state = QtWidgets.QStyle.StateFlag.State_Enabled
+    opt.widget = None
+    painter = QPainter(img)
+    StatsIdentityDelegate(qapp, left_inset=30).paint(painter, opt, m.index(0, 0))
+    painter.end()
+    ink_xs = [
+        x for x in range(220)
+        if any(img.pixelColor(x, y).rgba() != 0xFF00FF for y in range(30))
+    ]
+    assert ink_xs and min(ink_xs) >= 31, "identity text must clear the rail"

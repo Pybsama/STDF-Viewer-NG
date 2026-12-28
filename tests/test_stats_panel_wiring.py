@@ -106,14 +106,7 @@ class FakeHost(StatsPanelMixin):
             QtWidgets.QStyledItemDelegate(self.ui.dataTable)
         )
         self._stats_sort = None
-        self.stats_toolbar_ctl = StatsToolbarController(
-            self.ui.dataTable,
-            QtWidgets.QLabel(),
-            QtWidgets.QToolButton(),
-            QtWidgets.QToolButton(),
-            QtWidgets.QToolButton(),
-            QtWidgets.QToolButton(),
-        )
+        self.stats_toolbar_ctl = StatsToolbarController(self.ui.dataTable)
 
     # selection helpers — fixed values, the mixin never mutates them here
     def tr(self, text):
@@ -173,7 +166,7 @@ def test_stats_branch_installs_everything(host):
     assert isinstance(table.itemDelegateForColumn(7), StatsCpkDelegate)
     assert table.isSortingEnabled()
     assert not table.verticalHeader().isVisible()
-    assert host.stats_toolbar_ctl.badge_label.text() == "3 rows"
+    assert host.stats_toolbar_ctl.badge_label.text() == "3"
     assert host.stats_toolbar_ctl.row_height() in (34, 28)
     assert table.verticalHeader().defaultSectionSize() == host.stats_toolbar_ctl.row_height()
 

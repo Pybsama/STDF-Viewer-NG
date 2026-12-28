@@ -839,38 +839,9 @@ class Ui_MainWindow:
         self.groupBox_stats.setObjectName("groupBox_stats")
         self.verticalLayout_2 = QtWidgets.QVBoxLayout(self.groupBox_stats)
         self.verticalLayout_2.setObjectName("verticalLayout_2")
-        # issue #70: the stats toolbar strip (title, row badge, copy/export/
-        # chooser/density) sits above the table; runtime wires the buttons in
-        # init_DataTable via StatsToolbarController.
-        self.stats_toolbar = QtWidgets.QWidget(self.groupBox_stats)
-        self.stats_toolbar.setObjectName("stats_toolbar")
-        self.horizontalLayout_stats_toolbar = QtWidgets.QHBoxLayout(self.stats_toolbar)
-        self.horizontalLayout_stats_toolbar.setContentsMargins(8, 2, 8, 2)
-        self.horizontalLayout_stats_toolbar.setSpacing(8)
-        self.horizontalLayout_stats_toolbar.setObjectName("horizontalLayout_stats_toolbar")
-        # issue #70: no title label here — the dock title already names the
-        # panel (user ruling on the redundancy); badge + icon buttons only
-        self.stats_count_badge = QtWidgets.QLabel(self.stats_toolbar)
-        self.stats_count_badge.setObjectName("stats_count_badge")
-        self.horizontalLayout_stats_toolbar.addWidget(self.stats_count_badge)
-        spacerItem_stats = QtWidgets.QSpacerItem(
-            40, 10, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum
-        )
-        self.horizontalLayout_stats_toolbar.addItem(spacerItem_stats)
-        self.stats_copy_btn = QtWidgets.QToolButton(self.stats_toolbar)
-        self.stats_copy_btn.setObjectName("stats_copy_btn")
-        self.horizontalLayout_stats_toolbar.addWidget(self.stats_copy_btn)
-        self.stats_export_btn = QtWidgets.QToolButton(self.stats_toolbar)
-        self.stats_export_btn.setObjectName("stats_export_btn")
-        self.horizontalLayout_stats_toolbar.addWidget(self.stats_export_btn)
-        self.stats_columns_btn = QtWidgets.QToolButton(self.stats_toolbar)
-        self.stats_columns_btn.setObjectName("stats_columns_btn")
-        self.horizontalLayout_stats_toolbar.addWidget(self.stats_columns_btn)
-        self.stats_density_btn = QtWidgets.QToolButton(self.stats_toolbar)
-        self.stats_density_btn.setObjectName("stats_density_btn")
-        self.stats_density_btn.setCheckable(True)
-        self.horizontalLayout_stats_toolbar.addWidget(self.stats_density_btn)
-        self.verticalLayout_2.addWidget(self.stats_toolbar)
+        # issue #70 (E ruling): no toolbar strip — the copy/export/chooser/
+        # density controls live in a vertical rail runtime-built INSIDE the
+        # table's viewport by StatsToolbarController (init_DataTable).
         self.dataTable = QtWidgets.QTableView(self.groupBox_stats)
         self.dataTable.setObjectName("dataTable")
         self.dataTable.verticalHeader().setVisible(True)

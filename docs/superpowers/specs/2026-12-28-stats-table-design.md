@@ -197,6 +197,15 @@ My calls (vetoable — say so during plan review and they change):
   follows the active tab (Test Statistics / Correlation / Bin Summary / Wafer),
   row-count badge (`stats_count_badge`, "N rows"), stretch, then copy / export / column
   chooser / density tool buttons with `AccessibleName`s and tooltips.
+  — **update 2026-12-28 (E ruling after launch testing; supersedes the strip):** the
+  form row is GONE — the controls live in a vertical rail runtime-built inside the
+  table's viewport (`StatsToolbarController` builds badge + icon-only buttons,
+  left-anchored full-height, `palette(button)` backing, `RAIL_WIDTH = 30`), re-anchored
+  on viewport resizes, glyphs re-rendered on `PaletteChange` so the ink follows the
+  theme. The badge shows the bare count ("N"; tooltip "N rows"). The identity delegate
+  takes `left_inset = RAIL_WIDTH` so line 1/2 clear the rail. The rail is visible on
+  every tab (bin/wafer keep the chooser + density buttons disabled). No dock-title
+  redundancy (the title label died with the strip).
 - **Copy**: the selected cell grid as TSV on the clipboard (rows newline-separated,
   cells tab-separated); button disabled while selection is empty. Header row is not
   included (exact selection only).

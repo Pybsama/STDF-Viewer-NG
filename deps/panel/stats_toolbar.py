@@ -91,45 +91,88 @@ def _glyph_pixmap(kind: str, color: QtGui.QColor) -> QtGui.QPixmap:
 
 
 class StatsToolbarController(QtCore.QObject):
-    """Behaviour behind the ``stats_toolbar`` form row (issue #70).
+    """Behaviour + the left vertical rail behind the stats table (issue #70,
+    E ruling 2026-12-28): the old toolbar strip is gone — the rail lives
+    INSIDE the table's viewport (badge on top, copy/export/chooser/density
+    below), re-anchors on viewport resizes and re-renders its glyphs on
+    PaletteChange so the ink always matches the active theme.
 
     ``hidden_map`` is session-scoped and keyed by RAW header name — column
-    indexes shift between PTR/MPR/FTR header sets, names do not. No title:
-    the dock already names the panel (user ruling). The icons pre-render
-    from the CURRENT palette and re-render on QEvent.PaletteChange — the
-    theme application re-polishes every widget, so glyphs follow a theme
-    switch (even one applied after this dock was built) without a restart.
-    """
+    indexes shift between PTR/MPR/FTR header sets, names do not."""
 
-    def __init__(self, tableView, badgeLabel, copyBtn, exportBtn, columnsBtn, densityBtn):
+    RAIL_WIDTH = 30
+
+    def __init__(self, tableView):
         QtCore.QObject.__init__(self)
         self.table = tableView
-        self.badge_label = badgeLabel
-        self.copy_btn = copyBtn
-        self.export_btn = exportBtn
-        self.columns_btn = columnsBtn
-        self.density_btn = densityBtn
+
+        # --- the rail (runtime-built; the form no longer carries chrome) ---
+        self.rail = QtWidgets.QWidget(tableView.viewport())
+        self.rail.setObjectName("stats_rail")
+        self.rail.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground)  # pylint: disable=no-member
+        rail_layout = QtWidgets.QVBoxLayout(self.rail)
+        rail_layout.setContentsMargins(4, 8, 4, 8)
+        rail_layout.setSpacing(6)
+        self.badge_label = QtWidgets.QLabel(self.rail)
+        self.badge_label.setObjectName("stats_rail_count")
+        self.badge_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
+        self.badge_label.setFixedWidth(22)
+        rail_layout.addWidget(self.badge_label)
+        self.copy_btn = QtWidgets.QToolButton(self.rail)
+        self.copy_btn.setObjectName("stats_copy_btn")
+        self.export_btn = QtWidgets.QToolButton(self.rail)
+        self.export_btn.setObjectName("stats_export_btn")
+        self.columns_btn = QtWidgets.QToolButton(self.rail)
+        self.columns_btn.setObjectName("stats_columns_btn")
+        self.density_btn = QtWidgets.QToolButton(self.rail)
+        self.density_btn.setObjectName("stats_density_btn")
+        self.density_btn.setCheckable(True)
+        for btn in (self.copy_btn, self.export_btn, self.columns_btn, self.density_btn):
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)  # pylint: disable=no-member
+            btn.setIconSize(QtCore.QSize(16, 16))
+            rail_layout.addWidget(btn)
+        # a plain click opens the chooser — DelayedPopup needs press-and-hold
+        self.columns_btn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)  # pylint: disable=no-member
+        self.copy_btn.setEnabled(False)
+        self.export_btn.setEnabled(False)
+        rail_layout.addStretch(1)
+
         self.hidden_map: dict[str, bool] = {}
         self.density_comfortable = True
         self._count = -1
-        # user ruling: icons instead of text
         self._icon_specs = (
-            (copyBtn, "copy"),
-            (exportBtn, "export"),
-            (columnsBtn, "columns"),
-            (densityBtn, "density"),
+            (self.copy_btn, "copy"),
+            (self.export_btn, "export"),
+            (self.columns_btn, "columns"),
+            (self.density_btn, "density"),
         )
-        for btn, _kind in self._icon_specs:
-            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)  # pylint: disable=no-member
-            btn.setIconSize(QtCore.QSize(16, 16))
-        # user report: a plain click on the chooser did nothing — QToolButton's
-        # default popup mode is DelayedPopup (press-and-HOLD shows the menu)
-        columnsBtn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)  # pylint: disable=no-member
-        self.copy_btn.setEnabled(False)
-        self.export_btn.setEnabled(False)
         self.retranslate()
         self.apply_icons()
-        tableView.installEventFilter(self)
+        self._reposition_rail()
+        self.table.viewport().installEventFilter(self)
+        self.table.installEventFilter(self)
+
+    def _reposition_rail(self):
+        """Anchor the rail to the viewport's full left edge."""
+        self.rail.setFixedHeight(self.table.viewport().height())
+        self.rail.setFixedWidth(self.RAIL_WIDTH)
+        self.rail.move(0, 0)
+        self.rail.raise_()
+
+    def eventFilter(self, obj, event):
+        """Viewport resizes re-anchor the rail; PaletteChange re-renders the
+        glyphs so the ink always matches the active theme. Teardown fires
+        events through this filter while the wrapped table is dying — the
+        RuntimeError guard keeps destruction quiet."""
+        try:
+            event_type = event.type()
+            if obj is self.table.viewport() and event_type == QtCore.QEvent.Type.Resize:  # pylint: disable=no-member
+                self._reposition_rail()
+            elif event_type == QtCore.QEvent.Type.PaletteChange:  # pylint: disable=no-member
+                self.apply_icons()
+        except RuntimeError:
+            return False
+        return False
 
     def apply_icons(self):
         """Render every glyph from the CURRENT palette (Normal + Disabled)."""
@@ -145,13 +188,6 @@ class StatsToolbarController(QtCore.QObject):
             icon.addPixmap(_glyph_pixmap(kind, disabled), QtGui.QIcon.Mode.Disabled)  # pylint: disable=no-member
             btn.setIcon(icon)
 
-    def eventFilter(self, obj, event):
-        """The theme application fires PaletteChange on every widget —
-        re-render so the glyphs never keep stale-theme ink."""
-        if event.type() == QtCore.QEvent.Type.PaletteChange and obj is self.table:  # pylint: disable=no-member
-            self.apply_icons()
-        return False
-
     def updateCopyExportEnabled(self):
         """Copy/export act on the selection — reflect it live (the stats
         panel reconnects this after every setModel swap)."""
@@ -162,9 +198,11 @@ class StatsToolbarController(QtCore.QObject):
 
     # -- labels ------------------------------------------------------------
     def setRowCount(self, n: int):
-        """Show the row count in the badge."""
+        """Show the row count in the rail badge (bare number — the rail is
+        30 px wide; the tooltip carries "N rows")."""
         self._count = n
-        self.badge_label.setText(_tr("%d rows") % n)
+        self.badge_label.setText(str(n))
+        self.badge_label.setToolTip(_tr("%d rows") % n)
 
     # -- copy / export -----------------------------------------------------
     def copySelection(self):
@@ -322,4 +360,5 @@ class StatsToolbarController(QtCore.QObject):
         self.density_btn.setToolTip(_tr("Toggle compact density"))
         self.density_btn.setAccessibleName(_tr("Toggle density"))
         if self._count >= 0:
-            self.badge_label.setText(_tr("%d rows") % self._count)
+            self.badge_label.setText(str(self._count))
+            self.badge_label.setToolTip(_tr("%d rows") % self._count)

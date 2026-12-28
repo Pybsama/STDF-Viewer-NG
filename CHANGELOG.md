@@ -21,11 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Numeric columns right-align to their decimal point in the app's monospace default;
   the header is uppercase, small and muted; zebra gives way to 1 px hairlines; the
   last column stretches so the horizontal scrollbar stays away until the new Min/Max
-  columns genuinely need it. A toolbar above the table carries the title and row
-  count, TSV copy of the selection, one-sheet xlsx export of the selected rows
-  (never re-queries the data layer), a name-keyed column chooser (Test Name hides by
-  default — the identity line already says it) and a comfortable/compact density
-  toggle. Correlation, Bin Summary and Wafer tables keep their canonical order,
+  columns genuinely need it. A slim vertical rail inside the table's left edge
+  carries the row count and four icon actions — TSV copy of the selection, one-sheet
+  xlsx export of the selected rows (never re-queries the data layer), a name-keyed
+  column chooser (Test Name hides by default — the identity line already says it)
+  and a comfortable/compact density toggle that applies on the spot — reclaiming the
+  standalone toolbar's height on the dock. Correlation, Bin Summary and Wafer tables
+  keep their canonical order,
   colours and heights; full-report xlsx export is unchanged. Density and hidden
   columns are session settings; the toolbar strings re-translate with the language.
 - **Correlation tab** (issue #54): the built-but-hidden Correlate view is now a

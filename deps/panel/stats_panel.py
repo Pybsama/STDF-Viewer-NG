@@ -11,6 +11,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QHeaderView
 
 from deps.customizedQtClass import StatsCpkDelegate, StatsIdentityDelegate
+from deps.panel.stats_toolbar import StatsToolbarController
 from deps.SharedSrc import getSetting, parseTestString, tab
 
 # issue #70: data columns that right-align and sort numerically, matched by
@@ -77,7 +78,9 @@ class StatsPanelMixin:
         self._clearStatsColumnDelegates()
         # keep Python references — the view does not own these delegates and
         # an unreferenced one is deleted by sip mid-layout (segfault source)
-        self._identity_delegate = StatsIdentityDelegate(table)
+        self._identity_delegate = StatsIdentityDelegate(
+            table, left_inset=StatsToolbarController.RAIL_WIDTH
+        )
         table.setItemDelegateForColumn(0, self._identity_delegate)
         self._chip_cols = [HHeader.index("Cp") + 1, HHeader.index("Cpk") + 1]
         for col in self._chip_cols:
