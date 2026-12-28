@@ -133,6 +133,12 @@ class StatsToolbarController(QtCore.QObject):
             rail_layout.addWidget(btn)
         # a plain click opens the chooser — DelayedPopup needs press-and-hold
         self.columns_btn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)  # pylint: disable=no-member
+        # the controller owns its buttons end-to-end (the form no longer
+        # builds them) — self-wire so the launch path cannot drift
+        self.copy_btn.clicked.connect(self.copySelection)  # pylint: disable=no-member
+        self.export_btn.clicked.connect(lambda: self.exportSelection(self.table.window()))  # pylint: disable=no-member
+        self.density_btn.toggled.connect(self.setDensityComfortable)  # pylint: disable=no-member
+        self.density_btn.setChecked(True)  # checked = comfortable (issue #70)
         self.copy_btn.setEnabled(False)
         self.export_btn.setEnabled(False)
         rail_layout.addStretch(1)

@@ -56,12 +56,6 @@ class DataTablesMixin:
         self.ui.dataTable.setItemDelegate(StatsRowDelegate(self.ui.dataTable))
         # issue #70: stats toolbar + table-wide presentation
         self.stats_toolbar_ctl = StatsToolbarController(self.ui.dataTable)
-        self.ui.stats_copy_btn.clicked.connect(self.stats_toolbar_ctl.copySelection)
-        self.ui.stats_export_btn.clicked.connect(
-            lambda: self.stats_toolbar_ctl.exportSelection(self)
-        )
-        self.ui.stats_density_btn.toggled.connect(self.stats_toolbar_ctl.setDensityComfortable)
-        self.ui.stats_density_btn.setChecked(True)  # checked = comfortable (issue #70)
         apply_stats_table_presentation(self.ui.dataTable)
         self.stats_toolbar_ctl.rebuildColumnMenu()
         self.stats_toolbar_ctl.retranslate()

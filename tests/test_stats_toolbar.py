@@ -500,3 +500,34 @@ def test_identity_delegate_indents_under_rail(qapp):
         if any(img.pixelColor(x, y).rgba() != 0xFF00FF for y in range(30))
     ]
     assert ink_xs and min(ink_xs) >= 31, "identity text must clear the rail"
+
+
+def test_init_datatable_smoke_runs_against_the_real_form(qapp):
+    """The launch-path smoke this branch needed twice: init_DataTable must
+    run against the REAL generated form without raising — it is the exact
+    code the app executes at startup (PenStyle.Underline and the deleted
+    stats_copy_btn both crashed only here)."""
+    import types
+
+    from deps.panel.data_tables import DataTablesMixin
+    from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+
+    ui = Ui_MainWindow()
+    win = QtWidgets.QMainWindow()
+    ui.setupUi(win)
+
+    class Host(DataTablesMixin, QtWidgets.QMainWindow):
+        pass
+
+    host = Host()
+    host.ui = ui
+    DataTablesMixin.init_DataTable(host)
+
+    ctl = host.stats_toolbar_ctl
+    assert ctl.rail.parentWidget() is ui.dataTable.viewport()
+    assert ctl.copy_btn.parentWidget() is ctl.rail
+    assert not ui.dataTable.showGrid()
+    assert ui.dataTable.horizontalHeader().stretchLastSection()
+    # density starts checked = comfortable
+    assert ctl.density_btn.isChecked()
+    assert ctl.density_comfortable
