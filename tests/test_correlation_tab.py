@@ -311,9 +311,10 @@ def _stats_host(corr_host):
     updateStatTableContent runs unbound (house pattern). Issue #70 adds the
     bwmodel-tab treatment — the host carries the mixin helpers (bound off
     MyWindow) and a stub toolbar controller."""
+    import types
+
     from deps.customizedQtClass import BinWaferTableModel
     from deps.panel.stats_panel import StatsPanelMixin
-    import types
 
     corr_host.bwmodel = BinWaferTableModel()
     corr_host.data_interface = object()  # stats guard only; Correlate branch never calls it
@@ -336,6 +337,8 @@ def _stats_host(corr_host):
         setButtonsEnabled=lambda *a: None,
         updateCopyExportEnabled=lambda: None,
         row_height=lambda: 34,
+        fit_first_column=lambda: None,
+        capture_content_fit=lambda w: None,
         columns_btn=types.SimpleNamespace(isEnabled=lambda: True),
         density_btn=types.SimpleNamespace(isEnabled=lambda: True),
         rail=types.SimpleNamespace(setVisible=lambda *_: None),

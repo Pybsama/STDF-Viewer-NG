@@ -540,7 +540,8 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
     assert ui.dataTable.horizontalHeader().stretchLastSection() is False
     # the rail is an overlay — it propagates no minimum size, so the table
     # carries the dock-height floor (user report: the dock clipped the rail)
-    assert ui.dataTable.minimumHeight() >= ctl.rail.sizeHint().height()
+    # dock-height ruling: +34 px beyond the rail so every icon shows
+    assert ui.dataTable.minimumHeight() >= ctl.rail.sizeHint().height() + 34
     # density starts checked = comfortable
     assert ctl.density_btn.isChecked()
     assert ctl.density_comfortable
@@ -548,9 +549,8 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
 
 def test_table_minimum_height_carries_the_rail(qapp):
     ctl, table = _controller(qapp)
-    assert table.minimumHeight() >= ctl.rail.sizeHint().height() >= 140
+    assert table.minimumHeight() >= ctl.rail.sizeHint().height() + 34 >= 174
     # and shrinking the viewport cannot clip the rail away
-    assert table.minimumHeight() >= ctl.rail.height() or True
 
 
 def test_identity_column_width_floor(host=None):

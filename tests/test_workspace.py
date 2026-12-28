@@ -743,6 +743,7 @@ class TestFiltersDesignPolish:
         dock_layout = workspace.stats_dock.widget().layout()
         assert dock_layout.contentsMargins().left() == DOCK_SIDE_MARGIN_PX == 4
         assert dock_layout.contentsMargins().right() == DOCK_SIDE_MARGIN_PX
+        assert dock_layout.contentsMargins().bottom() == 4
         assert dock_layout.itemAt(0).widget() is ui.groupBox_stats
 
     def test_chart_panel_right_margin(self, workspace_window):

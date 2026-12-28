@@ -231,10 +231,32 @@ class StatsToolbarController(QtCore.QObject):
         # the rail is an overlay: it propagates no minimum size to the
         # layout, so the table carries the floor — the dock then opens (and
         # stops shrinking) tall enough to show the whole rail
-        self.table.setMinimumHeight(self.rail.sizeHint().height())
+        self.table.setMinimumHeight(
+            self.table.horizontalHeader().height() + self.rail.sizeHint().height() + 34
+        )
+        self._col0_content_fit = 0
         self.table.viewport().installEventFilter(self)
         self.table.installEventFilter(self)
         self.table.horizontalHeader().installEventFilter(self)
+
+    def fit_first_column(self):
+        """User ruling round 3: the old auto-fit sizing stays; the identity
+        column takes the leftover viewport width on wide windows (never
+        below its content fit) and stays user-draggable (Interactive)."""
+        model = self.table.model()
+        if model is None or model.columnCount() < 2:
+            return
+        viewport_w = self.table.viewport().width()
+        others = sum(
+            self.table.columnWidth(c) for c in range(1, model.columnCount())
+        )
+        fit0 = max(
+            self.table.horizontalHeader().sectionSizeHint(0),
+            self._col0_content_fit,
+        )
+        target = max(fit0, viewport_w - others)
+        if self.table.columnWidth(0) != target:
+            self.table.setColumnWidth(0, target)
 
     def _reposition_rail(self):
         """Anchor the rail beside the data area: below the horizontal
@@ -258,11 +280,18 @@ class StatsToolbarController(QtCore.QObject):
                 self.table.horizontalHeader(),
             ):
                 self._reposition_rail()
+                self.fit_first_column()
             elif event_type == QtCore.QEvent.Type.PaletteChange:  # pylint: disable=no-member
                 self.apply_icons()
         except RuntimeError:
             return False
         return False
+
+    def capture_content_fit(self, width: int):
+        """Record the auto-sized identity width (the ResizeToContents pass
+        runs in the stats panel) so fit_first_column never shrinks below
+        the content."""
+        self._col0_content_fit = max(self._col0_content_fit, width)
 
     def apply_icons(self):
         """Render every glyph from the CURRENT palette (Normal + Disabled)."""

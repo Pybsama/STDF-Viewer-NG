@@ -621,6 +621,14 @@ class stdfSettings(QtWidgets.QDialog):
             if origSettings.color != userSettings.color:
                 refreshTab = True
                 refreshTable = True
+            # issue #70 follow-up: the wafer counting mode re-renders the
+            # map + legend on the Wafer tab (the stats table refresh already
+            # covers the table side)
+            if (
+                origSettings.gen.wafer_stats_per_die
+                != userSettings.gen.wafer_stats_per_die
+            ) and (currentTab == tab.Wafer):
+                refreshTab = True
 
             # update global settings before updating UI
             origSettings.updateConfig(userSettings)

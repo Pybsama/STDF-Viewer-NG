@@ -209,7 +209,7 @@ class Workspace:
         # the title flips, so the inset must NOT live on the group box
         stats_content = QtWidgets.QWidget()
         stats_content_layout = QtWidgets.QHBoxLayout(stats_content)
-        stats_content_layout.setContentsMargins(DOCK_SIDE_MARGIN_PX, 0, DOCK_SIDE_MARGIN_PX, 0)
+        stats_content_layout.setContentsMargins(DOCK_SIDE_MARGIN_PX, 0, DOCK_SIDE_MARGIN_PX, 4)
         stats_content_layout.setSpacing(0)
         stats_content_layout.addWidget(ui.groupBox_stats)
         self.stats_dock.setWidget(stats_content)

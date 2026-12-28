@@ -184,8 +184,10 @@ def test_stats_branch_installs_everything(host):
     assert not table.verticalHeader().isVisible()
     assert host.stats_toolbar_ctl.badge_label.text() == "3"
     from PyQt5.QtWidgets import QHeaderView
-    # stretch-first ruling: the identity column absorbs the slack
-    assert host.ui.dataTable.horizontalHeader().sectionResizeMode(0) == QHeaderView.ResizeMode.Stretch
+    # user ruling round 3: every column Interactive; the controller gives
+    # the identity column the leftover width on resize
+    assert host.ui.dataTable.horizontalHeader().sectionResizeMode(0) == QHeaderView.ResizeMode.Interactive
+    assert host.ui.dataTable.horizontalHeader().stretchLastSection() is False
     assert host.stats_toolbar_ctl.row_height() in (34, 28)
     assert table.verticalHeader().defaultSectionSize() == host.stats_toolbar_ctl.row_height()
 

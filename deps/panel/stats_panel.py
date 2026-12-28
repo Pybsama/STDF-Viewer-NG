@@ -295,13 +295,12 @@ class StatsPanelMixin:
         if horizontalHeader.count() != getattr(self, "_autosized_col_count", -1):
             horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)  # pylint: disable=no-member
             horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)  # pylint: disable=no-member
-            # stretch-first ruling (issue #70): the identity column absorbs
-            # the leftover width on wide windows; every other column keeps
-            # its content/label fit and the user can still drag it. Must run
-            # AFTER the global Interactive call — a global mode reset would
-            # clear the per-section Stretch.
-            horizontalHeader.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)  # pylint: disable=no-member
+            # user ruling round 3: back to the old sizing; the controller's
+            # fit_first_column() gives the identity column the leftover
+            # width on wide windows
             self._autosized_col_count = horizontalHeader.count()
+            if self.stats_toolbar_ctl is not None:
+                self.stats_toolbar_ctl.fit_first_column()
         # set min size to avoid "compressed" cells
         horizontalHeader.setMinimumSectionSize(80)
         # copy/export act on the selection — setModel recreates the

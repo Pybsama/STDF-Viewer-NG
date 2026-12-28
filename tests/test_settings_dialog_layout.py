@@ -181,3 +181,20 @@ class TestWaferStatsPerDie:
         cb.setChecked(False)
         assert cb.isChecked() is False  # save path reads isChecked()
         cb.setChecked(True)
+
+
+class TestWaferStatsRefresh:
+    """issue #70 follow-up: flipping the counting checkbox while ON the
+    Wafer tab must re-render the map (updateTabContent), not only the stats
+    table."""
+
+    def test_flag_chain_rule_exists(self):
+        import inspect
+
+        import deps.ui.dialogs.uic_stdSettings as mod
+
+        source = inspect.getsource(mod.stdfSettings.applySettings)
+        # the flag-chain occurrence is the LAST one in the method
+        chain_segment = source.split("wafer_stats_per_die")[-1]
+        assert "refreshTab = True" in chain_segment
+        assert "tab.Wafer" in chain_segment
