@@ -180,26 +180,33 @@ def test_bin_branch_clears_stats_treatment(host):
     host.ui.tabControl.setCurrentIndex(int(tab.Bin))
     host.updateStatTableContent()
     table = host.ui.dataTable
-    assert host.stats_toolbar_ctl.rail.isHidden()  # E ruling: stats tabs only
+    # round 2 (v2 ruling): the bin table renders in the stats language
+    assert not host.stats_toolbar_ctl.rail.isHidden()
     assert not table.isSortingEnabled()
-    assert not table.verticalHeader().isHidden()  # explicitly shown (window itself never shown)
-    assert not host.stats_toolbar_ctl.columns_btn.isEnabled()
-    assert not host.stats_toolbar_ctl.density_btn.isEnabled()
-    # no stats delegates left behind on the shared view
-    for col in range(table.model().columnCount() + 2):
-        delegate = table.itemDelegateForColumn(col)
-        assert not isinstance(delegate, (StatsIdentityDelegate, StatsCpkDelegate))
+    assert table.verticalHeader().isHidden()  # identity column replaces it
+    assert not table.horizontalHeader().isHidden()  # real header line
+    assert table.showGrid() is False
+    assert table.verticalHeader().defaultSectionSize() == host.stats_toolbar_ctl.row_height()
+    assert isinstance(table.itemDelegateForColumn(0), StatsIdentityDelegate)
+    for col in range(1, table.model().columnCount() + 1):
+        assert not isinstance(table.itemDelegateForColumn(col), StatsCpkDelegate)
+    assert host.stats_toolbar_ctl.columns_btn.isEnabled()
+    assert host.stats_toolbar_ctl.density_btn.isEnabled()
 
 
-def test_correlate_keeps_chooser_disables_density(host):
+def test_correlate_joins_the_unified_treatment(host):
     host.ui.tabControl.setCurrentIndex(int(tab.Correlate))
     host.updateStatTableContent()
     table = host.ui.dataTable
-    assert host.stats_toolbar_ctl.rail.isHidden()
+    assert not host.stats_toolbar_ctl.rail.isHidden()
     assert not table.isSortingEnabled()
-    assert not table.verticalHeader().isHidden()  # explicitly shown (window itself never shown)
+    assert table.verticalHeader().isHidden()  # identity column replaces it
+    assert not table.horizontalHeader().isHidden()
+    assert table.showGrid() is False
+    assert table.verticalHeader().defaultSectionSize() == host.stats_toolbar_ctl.row_height()
+    assert isinstance(table.itemDelegateForColumn(0), StatsIdentityDelegate)
     assert host.stats_toolbar_ctl.columns_btn.isEnabled()
-    assert not host.stats_toolbar_ctl.density_btn.isEnabled()
+    assert host.stats_toolbar_ctl.density_btn.isEnabled()
 
 
 def test_sort_captured_and_reapplied(host):
@@ -240,10 +247,9 @@ def test_grid_flip_follows_tab_family(host):
     host.ui.tabControl.setCurrentIndex(int(tab.Info))
     host.updateStatTableContent()
     assert not host.ui.dataTable.showGrid()
+    # round 2: the grid stays off everywhere — hairlines are delegate-
+    # painted on both model families now
     host.ui.tabControl.setCurrentIndex(int(tab.Bin))
-    host.updateStatTableContent()
-    assert host.ui.dataTable.showGrid()
-    host.ui.tabControl.setCurrentIndex(int(tab.Info))
     host.updateStatTableContent()
     assert not host.ui.dataTable.showGrid()
 

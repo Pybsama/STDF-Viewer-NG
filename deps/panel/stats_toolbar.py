@@ -10,6 +10,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QFileDialog
 
+from deps.customizedQtClass import split_bw_label  # pylint: disable=unused-import  # noqa: F401 — re-exported for tests
 from deps.exporter.selection_export import export_selection_xlsx
 
 COMFORTABLE_ROW_HEIGHT = 34
@@ -17,6 +18,64 @@ COMPACT_ROW_HEIGHT = 28
 # user report: the Test column autosized narrower than the identity needs —
 # a width floor applied after each auto-size pass
 MIN_IDENTITY_WIDTH = 220
+
+
+BW_FIXED_COLUMNS = [
+    "Yield", "Total", "Pass", "Failed", "Unknown", "Superseded", "Excluded",
+]
+
+
+def bw_bare_table(rows: "list[list]"):
+    """Turn legacy self-labeled bwmodel cells into a bare-value table with
+    a real header line (v2 ruling, issue #70).
+
+    ``(headers, tips, bare_rows)``: headers are the fixed columns in
+    canonical order then per-bin/per-info columns in first-seen order;
+    ``tips`` carry the bin names (moved out of the cells into the header
+    tooltip); bare rows keep the ``(value, bin_num, isHbin)`` tuple shape —
+    bin_num drives the colour fills — and pad missing columns with an
+    em-dash. DataInterface shapes stay untouched: the legacy wafer-map
+    exporter reads them verbatim."""
+    header_order: list[str] = []
+    header_tips: dict[str, str] = {}
+    parsed = []
+    for row in rows:
+        prow = []
+        for cell in row:
+            text = str(cell[0])
+            tip = ""
+            if "\n" in text and text.rsplit("\n", maxsplit=1)[-1].startswith("Bin"):
+                name, _, labelled = text.partition("\n")
+                header, _, value = labelled.partition(":")
+                header = header.strip()
+                value = value.strip()
+                tip = name.strip('"')
+            elif ": " in text:
+                header, _, value = text.partition(": ")
+                header = header.strip()
+                value = value.strip()
+            else:
+                header, value = text.strip(), ""
+            if header not in header_order:
+                header_order.append(header)
+            if tip:
+                header_tips[header] = tip
+            prow.append((header, value, cell[1], cell[2]))
+        parsed.append(prow)
+    ordered = [h for h in BW_FIXED_COLUMNS if h in header_order] + [
+        h for h in header_order if h not in BW_FIXED_COLUMNS
+    ]
+    tips = [header_tips.get(h, "") for h in ordered]
+    bare_rows = []
+    for prow in parsed:
+        lookup = {h: (v, b, i) for h, v, b, i in prow}
+        bare_rows.append(
+            [
+                lookup.get(h, ("—", -1, False))
+                for h in ordered
+            ]
+        )
+    return ordered, tips, bare_rows
 
 
 def apply_stats_table_presentation(table) -> None:
@@ -247,10 +306,12 @@ class StatsToolbarController(QtCore.QObject):
 
     @staticmethod
     def _rawHeaders(model) -> "list[str]":
-        """Labels for the exported sheet's header row: "Test" over the
-        identity column (stats model), "Row" over the bwmodel row-label
-        column, then the model's own header strings."""
+        """Labels for the exported sheet's header row. Stats models carry
+        the identity label ("Test") outside hheader — synthesized — while
+        bwmodel identity mode keeps its own label at hheader[0]."""
         if getattr(model, "has_identity", False):
+            if getattr(model, "identity_label_in_hheader", False):
+                return list(model.hheader)
             return ["Test"] + list(model.hheader)
         return ["Row"] + list(model.hheader)
 
@@ -267,10 +328,16 @@ class StatsToolbarController(QtCore.QObject):
         rows = []
         for r in wanted_rows:
             if identity:
+                # identity label + every data cell through DisplayRole —
+                # works for stats models (plain strings, hidden Test Name
+                # included) AND bwmodel models (tuple cells would otherwise
+                # leak into the sheet)
                 row = []
                 if r < len(model.vheader):
                     row.append(model.vheader[r])
-                row.extend(model.content[r] if r < len(model.content) else [])
+                for c in range(1, model.columnCount()):
+                    val = model.data(model.index(r, c), int(Qt.ItemDataRole.DisplayRole))  # pylint: disable=no-member
+                    row.append("" if val is None else str(val))
             else:
                 label = model.headerData(r, Qt.Orientation.Vertical, int(Qt.ItemDataRole.DisplayRole))  # pylint: disable=no-member
                 row = [str(label) if label else ""]

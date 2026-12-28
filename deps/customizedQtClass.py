@@ -949,6 +949,26 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
             return ""
 
 
+def split_bw_label(label: str) -> "tuple[str, str]":
+    """Split a bwmodel vertical-header label into (line1, line2) for the
+    identity column (v2 ruling, issue #70). Bin labels give the bin family
+    on line 1 and the prettified scope on line 2; wafer labels prefix
+    "Wafer"; correlation pairs split at " \u00d7 "."""
+    if " \u00d7 " in label:
+        before, after = label.split(" \u00d7 ", 1)
+        return before, "\u00d7 " + after
+    parts = [seg for seg in label.split(" / ") if seg]
+    for i, seg in enumerate(parts):
+        if seg.startswith(("Hardware Bin", "Software Bin")):
+            rest = parts[:i] + parts[i + 1:]
+            return seg, " \u00b7 ".join(prettify_segments(rest))
+    for i, seg in enumerate(parts):
+        if seg.startswith("#"):
+            rest = parts[:i] + parts[i + 1:]
+            return f"Wafer {seg}", " \u00b7 ".join(prettify_segments(rest))
+    return label, ""
+
+
 def parse_identity(label: str) -> "tuple[int, list[str]] | None":
     """Parse a stats-table vertical-header label into (test_num, segments).
 
@@ -1036,6 +1056,7 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
     """
 
     uppercase_headers = True
+    identity_label_in_hheader = False  # the "Test" label is synthesized here
 
     def __init__(self):
         super().__init__()
@@ -1239,19 +1260,71 @@ class BinWaferTableModel(TestStatisticTableModel):
     """
 
     uppercase_headers = False  # Correlate/bin/wafer headers keep their case
+    identity_label_in_hheader = True  # hheader[0] IS the identity label (bwmodel)
+    _header_tips: "list[str]" = []
 
     def __init__(self):
         super().__init__()
         self.hbin_color = {}
         self.sbin_color = {}
+        self._bw_identity = []
+
+    def setVHeader(self, vheader: list):
+        # v2 ruling (issue #70): bwmodel labels split into their own
+        # two-line identity shapes (bin family / wafer id / pair halves)
+        super().setVHeader(vheader)
+        self._bw_identity = [split_bw_label(label) for label in vheader]
+
+    @property
+    def has_identity(self) -> bool:
+        return bool(self.vheader) and any(line1 for line1, _ in self._bw_identity)
+
+    def setHeaderTips(self, tips: "list[str]"):
+        """Per-header-column tooltips (bin names for the Bin N columns)."""
+        self._header_tips = list(tips)
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = ...):
+        if (
+            orientation == Qt.Orientation.Horizontal
+            and self.has_identity
+            and role == Qt.ItemDataRole.DisplayRole
+        ):
+            # identity mode: hheader[0] labels the identity column itself
+            try:
+                return self.hheader[section]
+            except IndexError:
+                return ""
+        if (
+            orientation == Qt.Orientation.Horizontal
+            and role == Qt.ItemDataRole.ToolTipRole
+            and self._header_tips
+        ):
+            try:
+                return self._header_tips[section] or None
+            except IndexError:
+                return None
+        return super().headerData(section, orientation, role)
 
     def setColorDict(self, hbin_color: dict, sbin_color: dict):
         self.hbin_color = hbin_color
         self.sbin_color = sbin_color
 
     def data(self, index: QModelIndex, role: int):
+        data_col = index.column() - 1 if self.has_identity else index.column()
+        if self.has_identity and index.column() == 0:
+            ident = self._bw_identity[index.row()] if index.row() < len(self._bw_identity) else None
+            raw = self.vheader[index.row()] if index.row() < len(self.vheader) else ""
+            if role == Qt.ItemDataRole.DisplayRole:
+                return ident[0] if ident else raw
+            if role == IDENTITY_LINE2_ROLE:
+                return ident[1] if ident else None  # already joined
+            if role == Qt.ItemDataRole.ToolTipRole:
+                return raw
+            if role == Qt.ItemDataRole.TextAlignmentRole:
+                return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            return None
         try:
-            item: tuple = self.content[index.row()][index.column()]
+            item: tuple = self.content[index.row()][data_col]
         except IndexError:
             return None
         # unpack
@@ -1261,7 +1334,8 @@ class BinWaferTableModel(TestStatisticTableModel):
             return dataString
 
         if role == Qt.ItemDataRole.TextAlignmentRole:
-            return Qt.AlignmentFlag.AlignCenter
+            # v2 ruling: values right-align under their headers
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
         if role == Qt.ItemDataRole.BackgroundRole and bin_num != -1:
             color_dict = self.hbin_color if isHbin else self.sbin_color

@@ -11,7 +11,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QHeaderView
 
 from deps.customizedQtClass import StatsCpkDelegate, StatsIdentityDelegate
-from deps.panel.stats_toolbar import StatsToolbarController
+from deps.panel.stats_toolbar import StatsToolbarController, bw_bare_table
 from deps.SharedSrc import getSetting, parseTestString, tab
 
 # issue #70: data columns that right-align and sort numerically, matched by
@@ -120,14 +120,14 @@ class StatsPanelMixin:
         self.stats_toolbar_ctl.setButtonsEnabled(True, True)
 
     def _renderBwmodelTab(self, chooser: bool, density: bool):
-        """issue #70: the shared bwmodel-tab treatment — no sorting, the
-        vertical header back, plain delegates, toolbar title/badge and the
-        button enablement matrix."""
+        """v2 ruling (issue #70): the shared bwmodel-tab treatment — the
+        SAME stats language as the stats tabs: identity column 0 under the
+        rail, hidden vertical header, hairlines (grid off), unified
+        density rows, no sorting, chooser/density per tab."""
         table = self.ui.dataTable
         self._clearStatsColumnDelegates()
         table.setSortingEnabled(False)
-        self.stats_toolbar_ctl.rail.setVisible(False)  # sparse tabs: no rail
-        table.setShowGrid(True)  # review wave I-3: the siblings keep today's grid
+        table.setShowGrid(False)
         # clearing the caret also emits sortIndicatorChanged — keep it from
         # clobbering the stored stats sort
         self._applying_sort = True
@@ -136,8 +136,14 @@ class StatsPanelMixin:
         finally:
             self._applying_sort = False
         verticalHeader = table.verticalHeader()
-        verticalHeader.setVisible(True)
+        verticalHeader.setVisible(False)  # identity column replaces it
+        verticalHeader.setDefaultSectionSize(self.stats_toolbar_ctl.row_height())
         verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
+        self._identity_delegate = StatsIdentityDelegate(
+            table, left_inset=StatsToolbarController.RAIL_WIDTH
+        )
+        table.setItemDelegateForColumn(0, self._identity_delegate)
+        self.stats_toolbar_ctl.rail.setVisible(True)
         self.stats_toolbar_ctl.setRowCount(self.bwmodel.rowCount())
         self.stats_toolbar_ctl.rebuildColumnMenu()
         self.stats_toolbar_ctl.apply_hidden_map()
@@ -155,7 +161,6 @@ class StatsPanelMixin:
         manExcl = self._activeManualExclusion(selFiles)
         keepAll = self.isKeepAllRuns()
         horizontalHeader = self.ui.dataTable.horizontalHeader()
-        verticalHeader = self.ui.dataTable.verticalHeader()
         settings = getSetting()
 
         if tabType in [tab.Info, tab.Trend, tab.Histo, tab.PPQQ]:
@@ -220,7 +225,8 @@ class StatsPanelMixin:
                 self.bwmodel.setContent(grid)
                 self.bwmodel.setColumnCount(5)
                 self.bwmodel.setHHeader(
-                    [
+                    [self.tr("Test A")]
+                    + [
                         self.tr("n"),
                         self.tr("Pearson r"),
                         self.tr("Spearman ρ"),
@@ -235,14 +241,12 @@ class StatsPanelMixin:
                 self.bwmodel.setHHeader([])
             self.bwmodel.setVHeader(vheader)
             self.bwmodel.setColorDict(settings.color.hbin_colors, settings.color.sbin_colors)
-            horizontalHeader.setVisible(bool(grid))
+            horizontalHeader.setVisible(True)
             # activate bin wafer model
             self.ui.dataTable.setModel(self.bwmodel)
             self.bwmodel.layoutChanged.emit()
-            # issue #70: correlation keeps its vertical header and chooser,
-            # but has no sortable header and no density rows of its own
-            self._renderBwmodelTab(chooser=True, density=False)
-            verticalHeader.setDefaultSectionSize(25)
+            # v2 ruling: correlation joins the unified treatment
+            self._renderBwmodelTab(chooser=True, density=True)
 
         else:
             if tabType == tab.Bin:
@@ -267,21 +271,22 @@ class StatsPanelMixin:
                     result_dropped=resExcl,
                     manual_dropped=manExcl,
                 )
-            self.bwmodel.setContent(d["Rows"])
-            self.bwmodel.setColumnCount(d["maxLen"])
-            self.bwmodel.setHHeader([])
+            headers, header_tips, bare_rows = bw_bare_table(d["Rows"])
+            identity_label = "Bin" if tabType == tab.Bin else "Wafer"
+            self.bwmodel.setContent(bare_rows)
+            self.bwmodel.setColumnCount(len(headers))
+            self.bwmodel.setHHeader([identity_label] + headers)
+            self.bwmodel.setHeaderTips([""] + header_tips)
             self.bwmodel.setVHeader(d["VHeader"])
             self.bwmodel.setColorDict(settings.color.hbin_colors, settings.color.sbin_colors)
 
-            horizontalHeader.setVisible(False)
+            horizontalHeader.setVisible(True)
 
             # activate bin wafer model
             self.ui.dataTable.setModel(self.bwmodel)
             self.bwmodel.layoutChanged.emit()
-            # issue #70: bin/wafer keep canonical order and 35 px rows; the
-            # toolbar loses chooser + density there
-            self._renderBwmodelTab(chooser=False, density=False)
-            verticalHeader.setDefaultSectionSize(35)
+            # v2 ruling: bin/wafer join the unified treatment
+            self._renderBwmodelTab(chooser=True, density=True)
 
         # user report: columns were locked — ResizeToContents re-ran on every
         # refresh. Auto-size ONCE per column-set change, then hand control

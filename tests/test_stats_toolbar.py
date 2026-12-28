@@ -1,15 +1,31 @@
-"""Stats toolbar tests (issue #70): the selection export writer (Task 5)
-and the toolbar controller's TSV/density/chooser behaviour (Task 6)."""
+"""Stats toolbar tests (issue #70): the selection export writer, the
+toolbar controller (TSV/density/chooser/rail) and the launch-path smokes."""
 
 import os
 
 import openpyxl
 import pytest
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QImage, QPainter
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from deps.customizedQtClass import (
+    IDENTITY_LINE2_ROLE,
+    BinWaferTableModel,
+    StatsIdentityDelegate,
+    StatsRowDelegate,
+    StyleDelegateForTable_List,
+    TestStatisticTableModel,
+)
 from deps.exporter.selection_export import export_selection_xlsx
+from deps.panel.stats_toolbar import (
+    COMFORTABLE_ROW_HEIGHT,
+    COMPACT_ROW_HEIGHT,
+    StatsToolbarController,
+    selection_to_tsv,
+)
 
 
 def test_export_selection_xlsx_roundtrip(tmp_path):
@@ -32,17 +48,6 @@ def test_export_selection_xlsx_roundtrip(tmp_path):
 # ---------------------------------------------------------------------------
 # Task 6: TSV builder, toolbar controller, form widgets
 # ---------------------------------------------------------------------------
-
-from deps.customizedQtClass import (
-    StatsIdentityDelegate,
-    StatsRowDelegate,
-    StyleDelegateForTable_List,
-    TestStatisticTableModel,
-)
-from deps.panel.stats_toolbar import COMFORTABLE_ROW_HEIGHT, COMPACT_ROW_HEIGHT, StatsToolbarController, selection_to_tsv
-from PyQt5 import QtCore, QtGui, QtWidgets
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QImage, QPainter
 
 
 @pytest.fixture(scope="module")
@@ -191,7 +196,6 @@ def _paint_cell_local(image, delegate, model, row, col):
 
 
 def test_stats_delegates_paint_row_separator(qapp):
-    from deps.customizedQtClass import StatsRowDelegate
 
     m = _toolbar_model()
     table = QtWidgets.QTableView()
@@ -234,12 +238,13 @@ def test_export_selection_on_bwmodel_tab(qapp, monkeypatch, tmp_path):
     model = BinWaferTableModel()
     model.setContent([[("Bin 1 — pass", 1, False), ("12,411", 1, False)]])
     model.setColumnCount(2)
-    model.setHHeader(["Count", "Percent"])
+    model.setHHeader(["Bin", "Count", "Percent"])  # hheader[0] = identity label
     model.setVHeader(["Hardware Bin / Head1 / All Sites"])
     ctl, table = _controller(qapp, model)
     table.selectionModel().select(model.index(0, 0), QtCore.QItemSelectionModel.SelectionFlag.Select)
     ctl.exportSelection(None)
-    assert captured["headers"][0] == "Row"
+    assert captured["headers"][0] == "Bin"  # identity label rides hheader[0]
+    assert captured["headers"][1:] == ["Count", "Percent"]
     assert captured["rows"][0][0] == "Hardware Bin / Head1 / All Sites"
     assert all(isinstance(cell, str) for row in captured["rows"] for cell in row)
     assert "Bin 1 — pass" in captured["rows"][0]
@@ -275,25 +280,26 @@ def test_density_button_checked_means_comfortable(qapp):
     assert ctl.density_comfortable is False and ctl.row_height() == 28
 
 
-def test_row_hairline_only_in_identity_mode(qapp):
-    """I-3: the StatsRowDelegate hairline must NOT paint on bwmodel tabs —
-    their default grid stays (anti-goal: sibling tables regressing)."""
-    from deps.customizedQtClass import BinWaferTableModel, StatsRowDelegate
+def test_row_hairline_in_identity_mode_including_bwmodel(qapp):
+    """Round 2: bwmodel tables join the identity mode, so their rows carry
+    the hairline too (the round-1 'stats only' ruling is superseded)."""
+    from deps.customizedQtClass import BinWaferTableModel
 
     m = BinWaferTableModel()
     m.setContent([[("Bin 1 — pass", 1, False), ("12,411", 1, False)]])
     m.setColumnCount(2)
-    m.setHHeader(["Count", "Percent"])
+    m.setHHeader(["Bin", "Count", "Percent"])
     m.setVHeader(["Hardware Bin / Head1 / All Sites"])
     table = QtWidgets.QTableView()
     table.setModel(m)
     base_img = QImage(200, 34, QImage.Format_ARGB32)
     base_img.fill(0x1A2029)
     _paint_cell_local(base_img, StyleDelegateForTable_List(table), m, 0, 0)
-    row_img = QImage(200, 34, QImage.Format_ARGB32)
-    row_img.fill(0x1A2029)
-    _paint_cell_local(row_img, StatsRowDelegate(table), m, 0, 0)
-    assert row_img == base_img  # no hairline off the stats tabs
+    sep_img = QImage(200, 34, QImage.Format_ARGB32)
+    sep_img.fill(0x1A2029)
+    _paint_cell_local(sep_img, StatsRowDelegate(table), m, 0, 0)
+    assert sep_img != base_img  # identity-mode bwmodel rows get the hairline
+
 
 
 def test_columns_button_opens_menu_on_plain_click(qapp):
@@ -512,7 +518,6 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
     run against the REAL generated form without raising — it is the exact
     code the app executes at startup (PenStyle.Underline and the deleted
     stats_copy_btn both crashed only here)."""
-    import types
 
     from deps.panel.data_tables import DataTablesMixin
     from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
@@ -554,3 +559,133 @@ def test_identity_column_width_floor(host=None):
     from deps.panel.stats_toolbar import MIN_IDENTITY_WIDTH
 
     assert MIN_IDENTITY_WIDTH >= 200
+
+
+# ---------------------------------------------------------------------------
+# E-ruling round 2 (user-approved v2 mockup): Bin/Wafer/Correlation render
+# in the stats-table language — identity column 0 from their own label
+# shapes, bare values under a real header line (union of columns), rail
+# visible, unified heights/hairlines. DataInterface shapes stay untouched
+# (the legacy wafer exporter reads them verbatim).
+# ---------------------------------------------------------------------------
+
+
+def test_split_bw_label_shapes():
+    from deps.panel.stats_toolbar import split_bw_label
+
+    # bin label (with optional file prefix + temperature segment)
+    assert split_bw_label("Hardware Bin / Head1 / All Sites") == ("Hardware Bin", "Head 1 · All Sites")
+    assert split_bw_label("File0 / Software Bin / Head2 / Site3 / 125°C") == (
+        "Software Bin",
+        "File 0 · Head 2 · Site 3 · 125°C",
+    )
+    # wafer label
+    assert split_bw_label("#1 / All Sites") == ("Wafer #1", "All Sites")
+    assert split_bw_label("File0 / #2 / Site3") == ("Wafer #2", "File 0 · Site 3")
+    # correlation pair label
+    assert split_bw_label("1136 sim3 ref <> Simule_3 × 1000 glxy_SS_IH <> glxy_pin2") == (
+        "1136 sim3 ref <> Simule_3",
+        "× 1000 glxy_SS_IH <> glxy_pin2",
+    )
+    # fallback: single-segment labels render as-is
+    assert split_bw_label("just one thing") == ("just one thing", "")
+
+
+BIN_ROWS = [
+    [
+        ("Yield: 88.53%", -1, True),
+        ("Total: 1569", -1, True),
+        ("Pass: 1389", -1, True),
+        ("Failed: 180", -1, True),
+        ("Unknown: 0", -1, True),
+        ("Superseded: 0", -1, True),
+        ("Excluded: 0", -1, True),
+        ("\"functional pass\"\nBin 1: 88.5%", 1, True),
+        ("\"osc fail\"\nBin 2: 2.6%", 2, True),
+    ],
+    [
+        ("Yield: 88.53%", -1, False),
+        ("Total: 1569", -1, False),
+        ("Pass: 1389", -1, False),
+        ("Failed: 180", -1, False),
+        ("Unknown: 0", -1, False),
+        ("Superseded: 0", -1, False),
+        ("Excluded: 0", -1, False),
+        ("\"functional pass\"\nBin 1: 88.5%", 1, False),
+    ],
+]
+
+
+def test_bw_bare_table_headers_values_and_union():
+    from deps.panel.stats_toolbar import bw_bare_table
+
+    headers, tips, bare = bw_bare_table(BIN_ROWS)
+    # fixed labels in canonical order, then bins in first-seen order
+    assert headers == [
+        "Yield", "Total", "Pass", "Failed", "Unknown", "Superseded", "Excluded", "Bin 1", "Bin 2",
+    ]
+    assert headers[7:] == ["Bin 1", "Bin 2"]
+    assert tips[headers.index("Bin 1")] == "functional pass"
+    assert tips[headers.index("Bin 2")] == "osc fail"
+    assert tips[headers.index("Yield")] == ""
+    # bare values, missing bins as em-dash, bin_num preserved for colouring
+    assert bare[0][headers.index("Yield")] == ("88.53%", -1, True)
+    assert bare[0][headers.index("Bin 1")] == ("88.5%", 1, True)
+    assert bare[0][headers.index("Bin 2")] == ("2.6%", 2, True)
+    assert bare[1][headers.index("Bin 2")] == ("—", -1, False)
+    assert bare[1][headers.index("Bin 1")] == ("88.5%", 1, False)
+
+
+def test_bw_bare_table_wafer_infos_and_ids():
+    from deps.panel.stats_toolbar import bw_bare_table
+
+    rows = [
+        [("Yield: 88.53%", -1, False), ("WAFER_ID: GAL-LOT-02", -1, False), ("\"Good Dies\"\nBin1: 87.4%", 1, False)]
+    ]
+    headers, tips, bare = bw_bare_table(rows)
+    assert "WAFER_ID" in headers and "Bin1" in headers
+    assert tips[headers.index("Bin1")] == "Good Dies"
+    assert bare[0][headers.index("WAFER_ID")] == ("GAL-LOT-02", -1, False)
+    assert bare[0][headers.index("Yield")] == ("88.53%", -1, False)
+
+
+def test_bwmodel_identity_mode(qapp):
+
+    from deps.customizedQtClass import BinWaferTableModel
+
+    m = BinWaferTableModel()
+    m.setContent([
+        [("88.53%", -1, True), ("1569", -1, True)],
+        [("87.90%", -1, False), ("1501", -1, False)],
+    ])
+    m.setColumnCount(2)
+    m.setHHeader(["Bin", "Yield", "Total"])
+    m.setVHeader(["Hardware Bin / Head1 / All Sites", "Software Bin / Head1 / All Sites"])
+    assert m.has_identity
+    assert m.columnCount() == 3
+    i = m.index(0, 0)
+    assert m.data(i, Qt.ItemDataRole.DisplayRole) == "Hardware Bin"
+    assert m.data(i, IDENTITY_LINE2_ROLE) == "Head 1 · All Sites"
+    assert m.data(i, Qt.ItemDataRole.ToolTipRole) == "Hardware Bin / Head1 / All Sites"
+    # data columns shifted by one, tuples stay coloured
+    assert m.data(m.index(0, 1), Qt.ItemDataRole.DisplayRole) == "88.53%"
+    assert m.data(m.index(0, 2), Qt.ItemDataRole.BackgroundRole) is None
+    # right-aligned data columns, left-aligned identity
+    right = int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    left = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    assert m.data(m.index(0, 2), Qt.ItemDataRole.TextAlignmentRole) == right
+    assert m.data(m.index(0, 0), Qt.ItemDataRole.TextAlignmentRole) == left
+    # header line: identity label from hheader[0], values from hheader[1:]
+    assert m.headerData(0, Qt.Orientation.Horizontal, int(Qt.ItemDataRole.DisplayRole)) == "Bin"
+    assert m.headerData(1, Qt.Orientation.Horizontal, int(Qt.ItemDataRole.DisplayRole)) == "Yield"
+
+
+def test_bwmodel_header_tips(qapp):
+    m = BinWaferTableModel()
+    m.setContent([[("88.5%", 1, True)]])
+    m.setColumnCount(1)
+    m.setHHeader(["Bin", "Bin 1"])
+    m.setVHeader(["Hardware Bin / Head1 / All Sites"])
+    m.setHeaderTips(["", "functional pass"])
+    assert m.headerData(1, Qt.Orientation.Horizontal, int(Qt.ItemDataRole.ToolTipRole)) == "functional pass"
+    assert m.headerData(0, Qt.Orientation.Horizontal, int(Qt.ItemDataRole.ToolTipRole)) is None
