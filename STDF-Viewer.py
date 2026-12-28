@@ -34,7 +34,6 @@ import rust_stdf_helper
 from PyQt5 import QtCore, QtGui, QtSql, QtWidgets
 from PyQt5.QtCore import Qt, QTranslator
 from PyQt5.QtCore import pyqtSignal as Signal
-from PyQt5.QtCore import pyqtSlot as Slot
 from PyQt5.QtWidgets import QAbstractItemView, QApplication, QFileDialog, QMessageBox
 
 from deps.app_version import (
@@ -48,6 +47,7 @@ from deps.CollapsibleSection import (
 )  # fork(falbany): issue #69 — 28 px section header height, Task 10 card padding
 from deps.customizedQtClass import AnchoredComboBox, SelectionListDelegate
 from deps.DataInterface import DataInterface
+from deps.dut_selection import DutSelectionMixin
 from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.loader import LoaderMixin
 from deps.panel.charts_tabs import ChartsTabsMixin
@@ -243,7 +243,7 @@ class StdfApplication(QApplication):
 SEARCH_FOCUS_SHORTCUT = "Ctrl+F"
 
 
-class MyWindow(ChartsTabsMixin, StatsPanelMixin, DataTablesMixin, LoaderMixin, ReportingMixin, QtWidgets.QMainWindow):
+class MyWindow(ChartsTabsMixin, StatsPanelMixin, DataTablesMixin, DutSelectionMixin, LoaderMixin, ReportingMixin, QtWidgets.QMainWindow):
     # number of checkboxes per row in
     # file/head/site selection grids
     CHECKBOX_PER_ROW = 4
@@ -799,85 +799,6 @@ class MyWindow(ChartsTabsMixin, StatsPanelMixin, DataTablesMixin, LoaderMixin, R
             )
         self.raise_()
         self.activateWindow()
-
-    def _selectedDutSummaryPairs(self) -> list:
-        """`(fid, dutIndex)` of the selected DUT Summary rows, proxy → source resolved."""
-        # the DUT summary uses a proxy model, the selectedRows must be
-        # converted back to source model rows first
-        selectedRows = self.ui.dutInfoTable.selectionModel().selectedRows()
-        selectedDutIndex = []
-        if selectedRows:
-            for r in selectedRows:
-                srcRow = self.proxyModel_tmodel_dut.mapToSource(r).row()
-                dutIndex = self.tmodel_dut.data(
-                    self.tmodel_dut.index(srcRow, 0), Qt.ItemDataRole.DisplayRole
-                )
-                fid = self.tmodel_dut.data(
-                    self.tmodel_dut.index(srcRow, 1), Qt.ItemDataRole.DisplayRole
-                )
-                selectedDutIndex.append((fid, dutIndex))
-        return selectedDutIndex
-
-    def onExcludeDut_DS(self):
-        """Context menu callback for DUT summary — manual DUT exclusion (issue #210)."""
-        selectedDutIndex = [
-            (int(fid), int(dutIndex)) for fid, dutIndex in self._selectedDutSummaryPairs()
-        ]
-        if selectedDutIndex:
-            self.addManualDutExclusions(selectedDutIndex)
-
-    def addManualDutExclusions(self, pairs: list):
-        """Manually exclude `(fid, dutIndex)` pairs from every view (issue #210)."""
-        if self.data_interface is None or not pairs:
-            return
-        added = self.data_interface.addManualDutExclusions(pairs)
-        if added:
-            self.signals.statusSignal.emit(
-                self.tr("Excluded %d DUT(s) from every view — Reset in the DUT Selection tab")
-                % added,
-                False,
-                False,
-                False,
-            )
-            # the tracker compares the manual-exclusion stamp, so onSelect
-            # refreshes File Info, the stat table and the current tab
-            self.onSelect()
-
-    @Slot(list)
-    def onExcludeDuts_TrendHisto(self, selectedDutIndex: list):
-        """
-        context menu callback for Trend & Histogram charts (issue #210)
-
-        selectedDutIndex: a list of (fid, dutIndex) picked in Data Pick Mode
-        """
-        if selectedDutIndex:
-            self.addManualDutExclusions(selectedDutIndex)
-
-    @Slot(list)
-    def onExcludeDuts_Wafer(self, selectedDie: list):
-        """
-        context menu callback for Wafer Map charts (issue #210)
-
-        selectedDie: a list of (waferInd, fid, (x, y))
-        """
-        if selectedDie:
-            selectedDutIndex = self.data_interface.DatabaseFetcher.getDUTIndexFromXY(selectedDie)
-            if selectedDutIndex:
-                self.addManualDutExclusions(selectedDutIndex)
-
-    def onResetExcludedDuts(self):
-        """Reset button on the DUT Selection tab — restore every manually excluded DUT."""
-        if self.data_interface is None:
-            return
-        removed = self.data_interface.clearManualDutExclusions()
-        if removed:
-            self.signals.statusSignal.emit(
-                self.tr("Manual DUT exclusion cleared — %d DUT(s) restored") % removed,
-                False,
-                False,
-                False,
-            )
-        self.onSelect()
 
     def enableDragDrop(self):
         # dropped files are handled by the application, like the ones the OS opens
@@ -1556,56 +1477,6 @@ class MyWindow(ChartsTabsMixin, StatsPanelMixin, DataTablesMixin, LoaderMixin, R
             self.ui.section_tests.setCollapsed(False)
         self.ui.SearchBox.setFocus()
         self.ui.SearchBox.selectAll()
-
-    def _activeDutExclusion(self, selectFiles: list[int] | None = None) -> dict | None:
-        """Combined manual + supersede + result-filter + temperature exclusion
-        set for the views (issue #30 rides the same pipeline)."""
-        if self.data_interface is None:
-            return None
-        mode = self.getSupersedeMode()
-        resultMode = self.getResultMode()
-        excludeAborted = self.isExcludeAborted()
-        checkedTemps = self.getCheckedTemperatures()
-        tempActive = self._hasTemperatureFilter()
-        if (
-            mode != SupersedeMode.LATEST_ONLY
-            and not self._hasResultFilter()
-            and not tempActive
-            and not self.data_interface.hasManualDutExclusions()
-        ):
-            return None
-        fids = self.getCheckedFiles() if selectFiles is None else selectFiles
-        return self.data_interface.getActiveDutExclusions(
-            fids,
-            supersede_mode=mode,
-            match_wafer_xy=self.isMatchWaferXY(),
-            result_mode=resultMode,
-            exclude_aborted=excludeAborted,
-            # issue #30: pass the checked set whenever the split is active —
-            # the union is empty when every group is checked, but the cache
-            # key still distinguishes the state for cheap re-lookups
-            checked_temps=checkedTemps if self.data_interface.hasTemperatureSplit() else None,
-        )
-
-    def _activeResultExclusion(self, selectFiles: list[int] | None = None) -> dict | None:
-        """Result-filter subset only, for the counters that bucket exclusions."""
-        if self.data_interface is None or not self._hasResultFilter():
-            return None
-        fids = self.getCheckedFiles() if selectFiles is None else selectFiles
-        return self.data_interface.getResultExclusions(
-            fids,
-            include_superseded=self.isKeepAllRuns(),
-            result_mode=self.getResultMode(),
-            exclude_aborted=self.isExcludeAborted(),
-        )
-
-    def _activeManualExclusion(self, selectFiles: list[int] | None = None) -> dict | None:
-        """Manual exclusion subset only, for the counters that bucket exclusions."""
-        if self.data_interface is None or not self.data_interface.hasManualDutExclusions():
-            return None
-        fids = self.getCheckedFiles() if selectFiles is None else selectFiles
-        manual = self.data_interface.getManualDutExclusions(fids)
-        return manual or None
 
     def toggleSite(self, on=True):
         self.ui.All.setChecked(on)

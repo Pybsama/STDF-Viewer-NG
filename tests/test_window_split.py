@@ -96,6 +96,19 @@ CHARTS_TABS_MIXIN_METHODS = (
     "clearAllContents",
 )
 
+# deps/dut_selection.py — Task 6: the DUT exclusion pipeline, verbatim (issue #81).
+DUT_SELECTION_MIXIN_METHODS = (
+    "_selectedDutSummaryPairs",
+    "onExcludeDut_DS",
+    "addManualDutExclusions",
+    "onExcludeDuts_TrendHisto",
+    "onExcludeDuts_Wafer",
+    "onResetExcludedDuts",
+    "_activeDutExclusion",
+    "_activeResultExclusion",
+    "_activeManualExclusion",
+)
+
 
 def _main_source():
     return MAIN.read_text(encoding="utf-8")
@@ -153,5 +166,14 @@ class TestWindowSplit:
         assert issubclass(main_window_module.MyWindow, ChartsTabsMixin)
         source = _main_source()
         for name in CHARTS_TABS_MIXIN_METHODS:
+            assert f"def {name}(" not in source
+        _assert_wiring_pins_hold(source)
+
+    def test_mywindow_composes_dut_selection_mixin(self, main_window_module):
+        from deps.dut_selection import DutSelectionMixin
+
+        assert issubclass(main_window_module.MyWindow, DutSelectionMixin)
+        source = _main_source()
+        for name in DUT_SELECTION_MIXIN_METHODS:
             assert f"def {name}(" not in source
         _assert_wiring_pins_hold(source)
