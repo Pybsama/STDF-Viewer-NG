@@ -883,3 +883,30 @@ class TestPickModeColorTokens:
         assert box.hlbars.opts["pen"] == PICK_HIGHLIGHT
         assert box.hlbars.opts["brush"] == PICK_HIGHLIGHT
         assert box.slbars.opts["pen"] == {"color": PICK_SELECTION, "width": 5}
+
+
+class TestStatsTableQSS:
+    """issue #70: the dataTable-scoped rules (transparent zebra, hairline
+    grid, small muted uppercase-ready header, toolbar strip) exist in BOTH
+    themes while the global header rule stays untouched for every other
+    table."""
+
+    @pytest.mark.parametrize("mode", ["Dark", "Light"])
+    def test_scoped_rules_present_both_modes(self, mode):
+        qss = build_app_stylesheet(mode)
+        assert "QTableView#dataTable { alternate-background-color: transparent;" in qss
+        assert "gridline-color: palette(mid);" in qss
+        assert "QTableView#dataTable QHeaderView::section {" in qss
+        assert "QWidget#stats_toolbar {" in qss
+        assert "QLabel#stats_count_badge {" in qss
+        assert "QWidget#stats_toolbar QToolButton {" in qss
+
+    def test_global_header_rule_unchanged(self):
+        qss = build_app_stylesheet("Dark")
+        # the global section rule keeps its original look (other tables)
+        assert (
+            "QHeaderView::section { background-color: palette(button);"
+            " color: palette(text); border: none;"
+            " border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
+            " padding: 5px 8px; }"
+        ) in qss

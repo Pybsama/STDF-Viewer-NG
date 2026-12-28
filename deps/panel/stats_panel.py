@@ -10,8 +10,8 @@ import numpy as np
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QHeaderView
 
-from deps.SharedSrc import getSetting, parseTestString, tab
 from deps.customizedQtClass import StatsCpkDelegate, StatsIdentityDelegate
+from deps.SharedSrc import getSetting, parseTestString, tab
 
 # issue #70: data columns that right-align and sort numerically, matched by
 # untranslated header NAME (MPR/FTR insertions shift indexes, never names)
