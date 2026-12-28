@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Test Statistics table refresh** (issue #70): the numbers-first table now reads
+  like one. A new **Cp** column (issue #70 follow-up) sits beside Cpk with the same
+  threshold-aware chip treatment — every Cp/Cpk value renders as a tinted pill that
+  always prints its number (green ≥ `cpk_thrsh`, amber between the threshold and 1.0,
+  red below 1.0, `N/A`/`∞` plain), so an off-centre process with a healthy two-sided
+  spread is visible at a glance. The row identity became a real first **Test** column
+  — semibold `test_num · name` over a muted `Head · Sites · File · temp` line with the
+  full string as tooltip — and it sorts, as does every column: numeric-aware with
+  `N/A`/`∞` pinned last, the caret persisting across re-selections and tab switches.
+  Numeric columns right-align to their decimal point in the app's monospace default;
+  the header is uppercase, small and muted; zebra gives way to 1 px hairlines; the
+  last column stretches so the horizontal scrollbar stays away until the new Min/Max
+  columns genuinely need it. A toolbar above the table carries the title and row
+  count, TSV copy of the selection, one-sheet xlsx export of the selected rows
+  (never re-queries the data layer), a name-keyed column chooser (Test Name hides by
+  default — the identity line already says it) and a comfortable/compact density
+  toggle. Correlation, Bin Summary and Wafer tables keep their canonical order,
+  colours and heights; full-report xlsx export is unchanged. Density and hidden
+  columns are session settings; the toolbar strings re-translate with the language.
 - **Correlation tab** (issue #54): the built-but-hidden Correlate view is now a
   real analysis tool — an interactive two-test value scatter with correlation
   statistics, the visual answer to "does this DC value track that AC value?".
