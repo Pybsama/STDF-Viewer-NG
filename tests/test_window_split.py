@@ -32,6 +32,26 @@ REPORTING_MIXIN_METHODS = (
     "getTestStatisticForReport",
 )
 
+# deps/loader.py — Task 2: the load pipeline, verbatim (issue #81).
+LOADER_MIXIN_METHODS = (
+    "callFileLoader",
+    "restorePreviousSession",
+    "loadDatabase",
+    "updateData",
+    "updateStatus",
+    "updateLoadStatus",
+    "startIndexStatusPolling",
+    "pollIndexStatus",
+    "onLoaderFinished",
+    "onLoaderProgress",
+    "onTerminateLoad",
+    "onLoadState",
+    "markAbandoned",
+    "onLoadEnd",
+    "clearAbandonedLoad",
+    "onException",
+)
+
 
 def _main_source():
     return MAIN.read_text(encoding="utf-8")
@@ -53,5 +73,14 @@ class TestWindowSplit:
         assert issubclass(main_window_module.MyWindow, ReportingMixin)
         source = _main_source()
         for name in REPORTING_MIXIN_METHODS:
+            assert f"def {name}(" not in source
+        _assert_wiring_pins_hold(source)
+
+    def test_mywindow_composes_loader_mixin(self, main_window_module):
+        from deps.loader import LoaderMixin
+
+        assert issubclass(main_window_module.MyWindow, LoaderMixin)
+        source = _main_source()
+        for name in LOADER_MIXIN_METHODS:
             assert f"def {name}(" not in source
         _assert_wiring_pins_hold(source)
