@@ -11,7 +11,7 @@ agents working in `deps/exporter/`; humans are welcome too.*
 the Excel workbook with **xlsxwriter**, builds **native Excel charts**
 (donuts), and fills the tables with **live formulas** — cells recalculate
 when the user edits the workbook. The package is adapted from upstream's
-`deps/uic_stdExporter.py` (noonchen, GPL) and is fork-owned; the upstream
+`deps/ui/dialogs/uic_stdExporter.py` (noonchen, GPL) and is fork-owned; the upstream
 GUI code lives elsewhere in the repo and is not ours to rewrite (see
 Settled rulings).
 
@@ -29,7 +29,7 @@ the mixins typecheck at all.
 ## Architecture map
 
 Composition flow: `ModernReportGenerator` (`generator.py`) subclasses the
-classic `reportGenerator` from `deps/uic_stdExporter.py`, keeps its
+classic `reportGenerator` from `deps/ui/dialogs/uic_stdExporter.py`, keeps its
 threading contract verbatim (the `generate_report` slot, the `waitFor*`
 data handshake, the `forceQuit` early-exits, the `loopCount` /
 `sendProgress` cadence), and composes **one mixin per sheet type**. The
@@ -47,6 +47,7 @@ registry — the generator decides which `write*` mixins run.
 | `theme.py` | The theme / workbook-scoped format factory. Formats are immutable — per-cell styling composes at write time; don't mutate a `Format`. |
 | `helpers.py` | Pure parsing / formula / chunking helpers; the cached-value engine mirrors the sheet formulas for previews. |
 | `dedup.py` | The optional "Hide re-measured DUTs" filter: keeps only the latest measurement per serial number, returns a drop-set of `(fid, dutIndex)` pairs. Touches no Rust core and no GUI. |
+| `selection.py` | The dialog↔engine contract data types: `ReportSelection` (one value per report section; every worksheet keys off it) and `dataChannel` (the worker↔progress-dialog thread handoff). Live engine-side so the engine never imports from the UI layer; `reportGenerator`/`signals` still sit in the dialog module (`deps/ui/dialogs/uic_stdExporter.py`) — moving them beside the engine is a named follow-up. |
 | `wafer_merge.py` | With re-measure-hide on, a real WAFER_ID measured in 2+ loaded files gets one extra **merged** worksheet: per-file payloads fused die-by-die, the latest file's result superseding the older ones. |
 
 Rename note: the matrix module's first name was `matrix.py` (records of

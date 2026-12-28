@@ -9,8 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5 import QtWidgets
 
-from deps import uic_stdConverter
-from deps.uic_stdExporter import stdfExporter
+from deps.ui.dialogs import uic_stdConverter
+from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
 
 @pytest.mark.parametrize(

@@ -477,7 +477,7 @@ class TestConfigTheme:
 
 class TestSettingsThemeCombo:
     def _dialog(self, qapp):
-        from deps.uic_stdSettings import stdfSettings
+        from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
         return stdfSettings()
 
@@ -487,7 +487,7 @@ class TestSettingsThemeCombo:
         assert [combo.itemText(i) for i in range(combo.count())] == ["Light", "Dark", "Auto"]
 
     def test_init_populates_from_saved_theme(self, qapp, monkeypatch):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         saved = SettingParams()  # real model — initWithParentParams
         saved.gen.theme = "Dark"  # reads every gen/trend/histo field
@@ -497,7 +497,7 @@ class TestSettingsThemeCombo:
         assert dlg.settingsUI.themeComboBox.currentText() == "Dark"
 
     def test_get_user_settings_reads_the_combo(self, qapp, monkeypatch):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         monkeypatch.setattr(mod, "getSetting", lambda: SettingParams())
         dlg = self._dialog(qapp)
@@ -508,7 +508,7 @@ class TestSettingsThemeCombo:
 
 class TestApplySettingsThemeHook:
     def test_theme_change_applies_immediately(self, qapp, monkeypatch):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         calls = []
         monkeypatch.setattr(mod, "apply_saved_theme", lambda app: calls.append(app))
@@ -530,7 +530,7 @@ class TestApplySettingsThemeHook:
         assert len(calls) == 1
 
     def test_no_theme_change_does_not_apply(self, qapp, monkeypatch):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         calls = []
         monkeypatch.setattr(mod, "apply_saved_theme", lambda app: calls.append(app))
@@ -596,7 +596,7 @@ class TestStartupWiring:
 
 class TestSettingsFrameDarkCleanup:
     def test_frame_qss_has_no_hardcoded_light_gray(self, qapp):
-        from deps.uic_stdSettings import stdfSettings
+        from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
         dlg = stdfSettings()
         qss = dlg.settingsUI.frame.styleSheet()
@@ -606,7 +606,7 @@ class TestSettingsFrameDarkCleanup:
         assert "palette(button-text)" in qss
 
     def test_precision_slider_uses_palette_roles(self, qapp):
-        from deps.uic_stdSettings import stdfSettings
+        from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
         dlg = stdfSettings()
         qss = dlg.settingsUI.precisionSlider.styleSheet()
@@ -615,7 +615,7 @@ class TestSettingsFrameDarkCleanup:
         assert "palette(button)" in qss
 
     def test_settings_action_buttons_use_modern_styles(self, qapp):
-        from deps.uic_stdSettings import stdfSettings
+        from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
         dlg = stdfSettings()
         cancel = dlg.settingsUI.Cancel.styleSheet()
@@ -637,7 +637,7 @@ class TestRuntimeThemeSwitch:
         # list item height); QApplication.setPalette alone does not reach
         # widgets polished by that stylesheet, which produced the patchwork
         # Light/Dark screen after a Settings theme switch
-        from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
         apply_theme(qapp, "Light")
         win = QtWidgets.QMainWindow()
@@ -705,7 +705,7 @@ class TestInfoBoxDarkCleanup:
 
 class TestMergeDialogDarkCleanup:
     def test_merge_dialog_qss_has_no_hardcoded_light_gray(self, qapp):
-        from deps.uic_stdMerge import MergePanel
+        from deps.ui.dialogs.uic_stdMerge import MergePanel
 
         dlg = MergePanel(None)
         try:
@@ -724,7 +724,7 @@ class TestMergeDialogDarkCleanup:
 
 class TestExporterButtonsDarkCleanup:
     def _exporter(self, qapp):
-        from deps.uic_stdExporter import stdfExporter
+        from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
         parent = QtWidgets.QWidget()
         parent.data_interface = None
@@ -745,7 +745,7 @@ class TestExporterButtonsDarkCleanup:
             parent.deleteLater()
 
     def test_next_button_returns_to_palette_aware_style(self, qapp):
-        from deps.uic_stdExporter import ReportSelection
+        from deps.exporter.selection import ReportSelection
 
         parent, exporter = self._exporter(qapp)
         try:
@@ -764,7 +764,7 @@ class TestExporterButtonsDarkCleanup:
 
 class TestDialogButtonsModernStyles:
     def test_converter_buttons_use_modern_styles(self, qapp):
-        from deps.uic_stdConverter import StdfConverter
+        from deps.ui.dialogs.uic_stdConverter import StdfConverter
 
         dlg = StdfConverter(None)
         try:
@@ -775,7 +775,7 @@ class TestDialogButtonsModernStyles:
             dlg.deleteLater()
 
     def test_dut_data_buttons_use_modern_styles(self, qapp):
-        from deps.uic_stdDutData import DutDataDisplayer
+        from deps.ui.dialogs.uic_stdDutData import DutDataDisplayer
 
         parent = QtWidgets.QWidget()
         dlg = DutDataDisplayer(parent)

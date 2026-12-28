@@ -28,7 +28,7 @@
 Modern xlsxwriter report generator: plain, Test Summary and chart sheets.
 
 ``ModernReportGenerator`` subclasses the classic ``reportGenerator`` from
-``deps.uic_stdExporter`` and keeps its threading contract verbatim — the
+``deps.ui.dialogs.uic_stdExporter`` and keeps its threading contract verbatim — the
 inherited ``generate_report`` slot, the ``waitFor*`` data handshake, the
 ``forceQuit`` early-exits and the ``loopCount`` / ``sendProgress`` cadence —
 while writing the workbook with xlsxwriter through the exporter theme and
@@ -75,6 +75,7 @@ from PyQt5 import QtCore
 from deps.exporter.charts import complete_chart_flags
 from deps.exporter.helpers import reorder_sheets_to_end
 from deps.exporter.overview import build_overview_spec, render_overview
+from deps.exporter.selection import ReportSelection, dataChannel
 from deps.exporter.theme import ModernTheme
 from deps.exporter.worksheets.bin_chart import BinChartMixin
 from deps.exporter.worksheets.dut_summary import DUTSummaryMixin
@@ -92,9 +93,7 @@ from deps.exporter.writer import (
     write_body_cell,
 )
 from deps.SharedSrc import getSetting
-from deps.uic_stdExporter import (
-    ReportSelection,
-    dataChannel,
+from deps.ui.dialogs.uic_stdExporter import (
     reportGenerator,
     signals,
 )

@@ -71,10 +71,10 @@ from deps.exporter.helpers import (
     temperature_drop_pairs_from_dut_info,
     workflow_key,
 )
+from deps.exporter.selection import ReportSelection
 from deps.exporter.worksheets.file_info import file_temperatures_from_file_info
 from deps.exporter.writer import render_matrix_sheet
 from deps.SharedSrc import REC, getSetting
-from deps.uic_stdExporter import ReportSelection
 
 # Sheet layout (2026-11-10 adjustment): banner row 1, the metadata block on
 # rows 2.. (DUT # row removed — the banner labels carry DUT #n), then the

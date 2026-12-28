@@ -27,7 +27,8 @@ from deps.exporter.generator import ModernReportGenerator
 from deps.exporter.worksheets.file_info import bin_banner_from_file_info
 from deps.exporter.worksheets.test_statistics import build_test_statistics_spec
 from deps.exporter.theme import number_format_from_settings
-from deps.uic_stdExporter import ReportSelection, dataChannel, signals
+from deps.exporter.selection import ReportSelection, dataChannel
+from deps.ui.dialogs.uic_stdExporter import signals
 from tests.exporter.test_writer import col_dim
 
 # openpyxl's reader drops features it cannot parse (xlsxwriter's sparkline

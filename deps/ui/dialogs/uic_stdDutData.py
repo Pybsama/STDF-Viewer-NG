@@ -30,28 +30,28 @@ from PyQt5.QtWidgets import QAbstractItemView, QFileDialog, QPushButton
 from xlsxwriter import Workbook
 from xlsxwriter.worksheet import Worksheet
 
-from .customizedQtClass import (
+from deps.customizedQtClass import (
     FlippedProxyModel,
     NormalProxyModel,
     StyleDelegateForTable_List,
     TestDataTableModel,
 )
-from .SharedSrc import showCompleteMessage
-from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
-from .ui.stdfViewer_dutDataUI import Ui_dutData
+from deps.SharedSrc import showCompleteMessage
+from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
+from deps.ui.forms.stdfViewer_dutDataUI import Ui_dutData
 
 # pyside2
 # from PySide2 import QtCore, QtWidgets, QtGui
 # from PySide2.QtWidgets import QAbstractItemView, QApplication, QFileDialog
 # from PySide2.QtCore import Signal, QTranslator
-# from .ui.stdfViewer_loadingUI_side2 import Ui_loadingUI
-# from .ui.stdfViewer_dutDataUI_side2 import Ui_dutData
+# from deps.ui.forms.stdfViewer_loadingUI_side2 import Ui_loadingUI
+# from deps.ui.forms.stdfViewer_dutDataUI_side2 import Ui_dutData
 # pyside6
 # from PySide6 import QtCore, QtWidgets, QtGui
 # from PySide6.QtWidgets import QAbstractItemView, QApplication, QFileDialog
 # from PySide6.QtCore import Signal, QTranslator
-# from .ui.stdfViewer_loadingUI_side6 import Ui_loadingUI
-# from .ui.stdfViewer_dutDataUI_side6 import Ui_dutData
+# from deps.ui.forms.stdfViewer_loadingUI_side6 import Ui_loadingUI
+# from deps.ui.forms.stdfViewer_dutDataUI_side6 import Ui_dutData
 
 
 class DutDataDisplayer(QtWidgets.QDialog):

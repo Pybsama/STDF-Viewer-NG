@@ -27,7 +27,7 @@ def qapp():
 
 @pytest.fixture()
 def dialog(qapp):
-    import deps.uic_stdSettings as mod
+    import deps.ui.dialogs.uic_stdSettings as mod
 
     dlg = mod.stdfSettings()
     yield dlg
@@ -80,7 +80,7 @@ class TestFitToContent:
     def test_constructor_default_size_fits_without_scrollbars(
         self, qapp, monkeypatch
     ):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         monkeypatch.setattr(
             mod.stdfSettings, "applyScreenBounds",

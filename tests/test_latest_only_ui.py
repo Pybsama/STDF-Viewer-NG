@@ -24,8 +24,8 @@ from deps.customizedQtClass import ColorSqlQueryModel, DutSortFilter
 from deps.DataInterface import DataInterface, apply_dut_exclusion
 from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.SharedSrc import DUT_SUMMARY_QUERY, FAIL_DUT_COLOR, OVRD_DUT_COLOR, REC
-from deps.ui.stdfViewer_exportUI import Ui_exportUI
-from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
+from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
 # Minimal schema subset matching deps/rust_stdf_helper/src/database/schema.rs.
 _SCHEMA_SQL = """

@@ -28,16 +28,16 @@ import time
 # pyqt5
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from .ui.stdfViewer_loadingUI import Ui_loadingUI
+from deps.ui.forms.stdfViewer_loadingUI import Ui_loadingUI
 
 # pyside2
 # from PySide2 import QtCore, QtWidgets, QtGui
 # from PySide2.QtWidgets import QApplication
-# from .ui.stdfViewer_loadingUI_side2 import Ui_loadingUI
+# from deps.ui.forms.stdfViewer_loadingUI_side2 import Ui_loadingUI
 # pyside6
 # from PySide6 import QtCore, QtWidgets, QtGui
 # from PySide6.QtWidgets import QApplication
-# from .ui.stdfViewer_loadingUI_side6 import Ui_loadingUI
+# from deps.ui.forms.stdfViewer_loadingUI_side6 import Ui_loadingUI
 
 
 class FailMarker(QtWidgets.QWidget):

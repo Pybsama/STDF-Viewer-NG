@@ -21,6 +21,7 @@ from xlsxwriter.utility import quote_sheetname
 
 from deps.exporter.charts import BIN_BANNER_ROW_HEIGHT_PT
 from deps.exporter.helpers import format_temperature_label
+from deps.exporter.selection import ReportSelection
 from deps.exporter.theme import HEADER_FILL_HEX, TAB_COLOR_HEXES
 from deps.exporter.worksheets.file_info import (
     FILE_INFO_NUMERIC_LABELS,
@@ -29,7 +30,6 @@ from deps.exporter.worksheets.file_info import (
     file_temperatures_from_file_info,
 )
 from deps.exporter.writer import DUT_SUMMARY_TAB_HEX, FOOTER_TEXT, TEST_STATISTICS_TAB_HEX
-from deps.uic_stdExporter import ReportSelection
 
 # Locale-proof family keys: everything downstream (role labels, tab hexes)
 # resolves from these — never from translated names. Identity comes from

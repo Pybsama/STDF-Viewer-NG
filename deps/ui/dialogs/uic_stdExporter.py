@@ -26,7 +26,6 @@
 import io
 import logging
 import re
-from enum import IntEnum
 from itertools import product
 
 import numpy as np
@@ -40,8 +39,9 @@ from PyQt5.QtWidgets import QAbstractItemView, QFileDialog, QMessageBox
 from xlsxwriter import Workbook
 from xlsxwriter.worksheet import Worksheet
 
-from .exporter.dedup import compute_fid_ranks
-from .SharedSrc import (
+from deps.exporter.dedup import compute_fid_ranks
+from deps.exporter.selection import ReportSelection, dataChannel
+from deps.SharedSrc import (
     FAIL_DUT_COLOR,
     LOG_NAME,
     OVRD_DUT_COLOR,
@@ -57,42 +57,29 @@ from .SharedSrc import (
     showCompleteMessage,
     tab,
 )
-from .temperature import format_temperature_group, temperature_sort_key  # fork(falbany) issue #30
-from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
-from .ui.stdfViewer_exportUI import Ui_exportUI
-from .ui.stdfViewer_loadingUI import Ui_loadingUI
+from deps.temperature import (  # fork(falbany) issue #30
+    format_temperature_group,
+    temperature_sort_key,
+)
+from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
+from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
+from deps.ui.forms.stdfViewer_loadingUI import Ui_loadingUI
 
 # pyside2
 # from PySide2 import QtCore, QtWidgets
 # from PySide2.QtWidgets import QAbstractItemView, QFileDialog
 # from PySide2.QtCore import Signal, Slot, QTranslator
-# from .ui.stdfViewer_exportUI_side2 import Ui_exportUI
-# from .ui.stdfViewer_loadingUI_side2 import Ui_loadingUI
+# from deps.ui.forms.stdfViewer_exportUI_side2 import Ui_exportUI
+# from deps.ui.forms.stdfViewer_loadingUI_side2 import Ui_loadingUI
 # pyside6
 # from PySide6 import QtCore, QtWidgets
 # from PySide6.QtWidgets import QAbstractItemView, QFileDialog
 # from PySide6.QtCore import Signal, Slot, QTranslator
-# from .ui.stdfViewer_exportUI_side6 import Ui_exportUI
-# from .ui.stdfViewer_loadingUI_side6 import Ui_loadingUI
+# from deps.ui.forms.stdfViewer_exportUI_side6 import Ui_exportUI
+# from deps.ui.forms.stdfViewer_loadingUI_side6 import Ui_loadingUI
 
 
 logger = logging.getLogger(LOG_NAME)
-
-
-class ReportSelection(IntEnum):
-    FileInfo = 0
-    DUT = 1
-    Trend = 2
-    Histo = 3
-    Bin = 4
-    Wafer = 5
-    Stat = 6
-    GDR_DTR = 7
-    PPQQ = 8
-    Correlation = 9
-    WaferHeatMap = 11  # fork(falbany): the stacked all-wafers heat map (modern-only)
-    TestCorrelation = 12  # fork(falbany): the Test Correlation Map (modern-only)
-    Overview = 13  # fork(falbany): the Report Overview first sheet (modern-only)
 
 
 class sv:
@@ -180,12 +167,6 @@ def write_row_col(sheet: Worksheet, row: int, col: int, dataL: list, cellFormat,
 
 def getMaxLength(lenList: list[int], dataList: list[str]) -> list[int]:
     return [max(w, len(d)) for w, d in zip(lenList, dataList, strict=False)]
-
-
-class dataChannel:
-    # for sharing data between threads
-    imageChannel = None
-    dataListChannel = None
 
 
 class signals(QtCore.QObject):
@@ -1889,7 +1870,7 @@ class stdfExporter(QtWidgets.QDialog):
             # block (context tick counted, its sheets are tickless)
             or ReportSelection.TestCorrelation in selectedContents
         ):
-            from .exporter.progress import dut_block_loop_count  # lazy, like wafer_merge below
+            from deps.exporter.progress import dut_block_loop_count  # lazy, like wafer_merge below
 
             totalLoopCnt += dut_block_loop_count(
                 test_count=len(testTuples),
@@ -1908,7 +1889,7 @@ class stdfExporter(QtWidgets.QDialog):
             if getSetting().gen.hide_remeasured:
                 # 2026-11-13 wafer merge: one extra (Merged) sheet per
                 # real wafer ID spanning 2+ tuples (one progress tick each)
-                from .exporter.wafer_merge import (
+                from deps.exporter.wafer_merge import (
                     merged_wafer_groups,
                 )  # lazy, like the generator import below
 
@@ -1926,7 +1907,7 @@ class stdfExporter(QtWidgets.QDialog):
 
         # fork(falbany): select report generator
         if getSetting().gen.modern_export:
-            from .exporter.generator import (
+            from deps.exporter.generator import (
                 ModernReportGenerator,
             )  # lazy: avoids hard dep at import time
 

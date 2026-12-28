@@ -20,7 +20,8 @@ from deps.exporter.overview import (
 )
 from deps.exporter.theme import ModernTheme
 from deps.exporter.worksheets.file_info import file_names_from_file_info
-from deps.uic_stdExporter import ReportSelection, dataChannel, signals
+from deps.exporter.selection import ReportSelection, dataChannel
+from deps.ui.dialogs.uic_stdExporter import signals
 from tests.exporter.conftest import load_workbook_bytes, render_workbook
 from openpyxl import load_workbook
 
