@@ -32,6 +32,27 @@ REPORTING_MIXIN_METHODS = (
     "getTestStatisticForReport",
 )
 
+# deps/panel/data_tables.py — Task 3: the tab data tables, verbatim (issue #81).
+DATA_TABLES_MIXIN_METHODS = (
+    "init_DataTable",
+    "showDutDataTable",
+    "onReadDutData_DS",
+    "onReadDutData_TS",
+    "onReadDutData_TrendHisto",
+    "onReadDutData_Bin",
+    "onReadDutData_Wafer",
+    "onFetchAllRows",
+    "updateFileHeader",
+    "showEarlyFileInfo",
+    "applyFileInfoRows",
+    "updateDutSummaryTable",
+    "_resolveDutTemperatureFor",
+    "onPartIdTempRegexChanged",
+    "updateGDR_DTR_Table",
+    "updateTestDataTable",
+    "_readWaferIndexMap",
+)
+
 # deps/loader.py — Task 2: the load pipeline, verbatim (issue #81).
 LOADER_MIXIN_METHODS = (
     "callFileLoader",
@@ -82,5 +103,14 @@ class TestWindowSplit:
         assert issubclass(main_window_module.MyWindow, LoaderMixin)
         source = _main_source()
         for name in LOADER_MIXIN_METHODS:
+            assert f"def {name}(" not in source
+        _assert_wiring_pins_hold(source)
+
+    def test_mywindow_composes_data_tables_mixin(self, main_window_module):
+        from deps.panel.data_tables import DataTablesMixin
+
+        assert issubclass(main_window_module.MyWindow, DataTablesMixin)
+        source = _main_source()
+        for name in DATA_TABLES_MIXIN_METHODS:
             assert f"def {name}(" not in source
         _assert_wiring_pins_hold(source)
