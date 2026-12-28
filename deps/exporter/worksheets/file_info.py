@@ -35,7 +35,7 @@ from deps.exporter.helpers import parse_temperature_text
 from deps.exporter.sheets import plain_table_spec
 from deps.exporter.theme import TAB_COLOR_HEXES
 from deps.exporter.writer import render_plain_table
-from deps.uic_stdExporter import ReportSelection
+from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
 # File Info rows whose values must be written as numeric cells (fix wave 2).
 # Labels arrive TRANSLATED from the main window (getFileInfoForReport) with

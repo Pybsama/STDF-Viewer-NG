@@ -37,7 +37,7 @@ from deps.CollapsibleSection import (
     SelectionSplitter,
 )
 from deps.SharedSrc import tab
-from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
 SECTIONS = (
     ("section_tests", "Tests"),

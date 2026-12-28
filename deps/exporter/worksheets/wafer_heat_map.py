@@ -58,7 +58,7 @@ from deps.exporter.contract import ReportHost
 from deps.exporter.helpers import sanitize_cell
 from deps.exporter.theme import TAB_COLOR_HEXES
 from deps.SharedSrc import tab
-from deps.uic_stdExporter import ReportSelection
+from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
 # issue #5 reading legend (2026-11-13 user ask; 2026-11-14 sbin-uniform
 # layout: ONE line on row 2, the identity slot — the map anchor at F3

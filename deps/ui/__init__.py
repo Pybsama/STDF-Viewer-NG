@@ -22,4 +22,12 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
 
+"""The Qt UI layer: pyuic5-generated forms beside the dialogs that use them.
 
+forms/    machine-written by PyQt5's UI code generator — read-only by
+          convention (stdfViewer_MainWindows.py is hand-maintained since
+          the #69 filters work; no .ui sources ship in this repo, so
+          nothing regenerates these files).
+dialogs/  hand-written dialog and component implementations, free to
+          evolve; each pairs with its generated form in forms/.
+"""

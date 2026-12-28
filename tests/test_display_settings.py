@@ -51,7 +51,7 @@ class TestConfigAliases:
 
 class TestDisplaySettingsWidgets:
     def _dialog(self):
-        from deps.uic_stdSettings import stdfSettings
+        from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
         return stdfSettings()
 
@@ -108,12 +108,12 @@ class TestDisplaySettingsWidgets:
 
 class TestDisplaySettingsBindings:
     def _dialog(self):
-        from deps.uic_stdSettings import stdfSettings
+        from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
         return stdfSettings()
 
     def test_init_populates_orientation_and_inf_combos(self, qapp, monkeypatch):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         saved = SettingParams()
         saved.gen.vert_bar = True
@@ -128,7 +128,7 @@ class TestDisplaySettingsBindings:
             dlg.deleteLater()
 
     def test_get_user_settings_reads_vertical_and_clamp(self, qapp, monkeypatch):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         monkeypatch.setattr(mod, "getSetting", lambda: SettingParams())
         dlg = self._dialog()
@@ -145,7 +145,7 @@ class TestDisplaySettingsBindings:
     def test_get_user_settings_defaults_read_horizontal_and_hide(
         self, qapp, monkeypatch
     ):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         monkeypatch.setattr(mod, "getSetting", lambda: SettingParams())
         dlg = self._dialog()
@@ -193,7 +193,7 @@ class _ParentStub:
 
 class TestApplySettingsLiveRefresh:
     def _prepare(self, monkeypatch, current_tab: int):
-        import deps.uic_stdSettings as mod
+        import deps.ui.dialogs.uic_stdSettings as mod
 
         orig = SettingParams()
         monkeypatch.setattr(mod, "getSetting", lambda: orig)

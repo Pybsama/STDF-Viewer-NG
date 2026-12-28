@@ -11,7 +11,7 @@ agents working in `deps/exporter/`; humans are welcome too.*
 the Excel workbook with **xlsxwriter**, builds **native Excel charts**
 (donuts), and fills the tables with **live formulas** — cells recalculate
 when the user edits the workbook. The package is adapted from upstream's
-`deps/uic_stdExporter.py` (noonchen, GPL) and is fork-owned; the upstream
+`deps/ui/dialogs/uic_stdExporter.py` (noonchen, GPL) and is fork-owned; the upstream
 GUI code lives elsewhere in the repo and is not ours to rewrite (see
 Settled rulings).
 
@@ -29,7 +29,7 @@ the mixins typecheck at all.
 ## Architecture map
 
 Composition flow: `ModernReportGenerator` (`generator.py`) subclasses the
-classic `reportGenerator` from `deps/uic_stdExporter.py`, keeps its
+classic `reportGenerator` from `deps/ui/dialogs/uic_stdExporter.py`, keeps its
 threading contract verbatim (the `generate_report` slot, the `waitFor*`
 data handshake, the `forceQuit` early-exits, the `loopCount` /
 `sendProgress` cadence), and composes **one mixin per sheet type**. The

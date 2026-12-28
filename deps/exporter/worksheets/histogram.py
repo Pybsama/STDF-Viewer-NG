@@ -31,7 +31,7 @@ from deps.exporter.sheets import insert_report_image
 from deps.exporter.theme import TAB_COLOR_HEXES
 from deps.exporter.writer import FOOTER_TEXT
 from deps.SharedSrc import tab
-from deps.uic_stdExporter import ReportSelection
+from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
 
 class HistogramMixin(ReportHost):

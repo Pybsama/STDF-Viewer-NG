@@ -29,7 +29,7 @@ from deps.exporter.worksheets.file_info import (
     file_temperatures_from_file_info,
 )
 from deps.exporter.writer import DUT_SUMMARY_TAB_HEX, FOOTER_TEXT, TEST_STATISTICS_TAB_HEX
-from deps.uic_stdExporter import ReportSelection
+from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
 # Locale-proof family keys: everything downstream (role labels, tab hexes)
 # resolves from these — never from translated names. Identity comes from

@@ -36,14 +36,14 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .customizedQtClass import MergeTableModel, StyleDelegateForTable_List
-from .SharedSrc import FILE_FILTER, deleteWidget, getSetting, updateRecentFolder
-from .theme import (
+from deps.customizedQtClass import MergeTableModel, StyleDelegateForTable_List
+from deps.SharedSrc import FILE_FILTER, deleteWidget, getSetting, updateRecentFolder
+from deps.theme import (
     style_merge_dialog,
     style_neutral_button,
     style_primary_button,
 )  # fork(falbany): issue #22
-from .ui.stdfViewer_mergeUI import Ui_mergeDialog
+from deps.ui.forms.stdfViewer_mergeUI import Ui_mergeDialog
 
 
 def setTableStyle(view: QTableView, model: MergeTableModel):

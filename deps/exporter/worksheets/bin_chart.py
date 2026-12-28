@@ -52,7 +52,7 @@ from deps.exporter.contract import ReportHost
 from deps.exporter.theme import TAB_COLOR_HEXES
 from deps.exporter.writer import FOOTER_TEXT
 from deps.SharedSrc import tab
-from deps.uic_stdExporter import ReportSelection
+from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
 
 class BinChartMixin(ReportHost):

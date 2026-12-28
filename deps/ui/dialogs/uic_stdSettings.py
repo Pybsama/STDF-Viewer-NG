@@ -42,22 +42,21 @@ from deps.SharedSrc import (
     symbolName,
     tab,
 )
-
-from .theme import (
+from deps.theme import (
     apply_saved_theme,
     style_neutral_button,
     style_primary_button,
 )  # fork(falbany): issue #22 — live theme apply + modern buttons
-from .ui.stdfViewer_settingsUI import Ui_Setting
+from deps.ui.forms.stdfViewer_settingsUI import Ui_Setting
 
 # pyside2
 # from PySide2 import QtWidgets, QtGui
 # from PySide2.QtCore import QTranslator
-# from .ui.stdfViewer_settingsUI_side2 import Ui_Setting
+# from deps.ui.forms.stdfViewer_settingsUI_side2 import Ui_Setting
 # pyside6
 # from PySide6 import QtWidgets, QtGui
 # from PySide6.QtCore import QTranslator
-# from .ui.stdfViewer_settingsUI_side6 import Ui_Setting
+# from deps.ui.forms.stdfViewer_settingsUI_side6 import Ui_Setting
 
 
 indexDic_sigma = {0: "", 1: "3", 2: "3, 6", 3: "3, 6, 9"}

@@ -22,8 +22,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5 import QtGui, QtWidgets
 
-from deps.ui.stdfViewer_exportUI import Ui_exportUI
-from deps.uic_stdExporter import stdfExporter
+from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
+from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
 MAIN_SCRIPT = Path(__file__).resolve().parent.parent / "STDF-Viewer.py"
 

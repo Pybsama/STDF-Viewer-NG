@@ -18,7 +18,7 @@ from PyQt5 import QtGui, QtWidgets
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
 
 @pytest.fixture(scope="module")

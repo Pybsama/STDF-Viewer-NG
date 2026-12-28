@@ -70,29 +70,29 @@ from deps.theme import (
     style_main_window,
     style_toolbox,
 )  # fork(falbany): issue #22 — light/dark theme selection
+from deps.ui.dialogs.uic_stdConverter import StdfConverter
+from deps.ui.dialogs.uic_stdDebug import stdDebugPanel
+from deps.ui.dialogs.uic_stdDutData import DutDataDisplayer
+from deps.ui.dialogs.uic_stdExporter import stdfExporter
+from deps.ui.dialogs.uic_stdFailMarker import FailMarker
+from deps.ui.dialogs.uic_stdMerge import MergePanel
+from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
 # pyqt5
-from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 from deps.ui.transSrc import transDict
-from deps.uic_stdConverter import StdfConverter
-from deps.uic_stdDebug import stdDebugPanel
-from deps.uic_stdDutData import DutDataDisplayer
-from deps.uic_stdExporter import stdfExporter
-from deps.uic_stdFailMarker import FailMarker
-from deps.uic_stdMerge import MergePanel
-from deps.uic_stdSettings import stdfSettings
 from deps.ViewerInstance import ViewerInstance
 from deps.workspace import (
     install_workspace,
 )  # fork(falbany): NG#1 — dockable sidebar and Test Statistics
 
 # pyside2
-# from deps.ui.stdfViewer_MainWindows_side2 import Ui_MainWindow
+# from deps.ui.forms.stdfViewer_MainWindows_side2 import Ui_MainWindow
 # from PySide2 import QtCore, QtWidgets, QtGui
 # from PySide2.QtWidgets import QApplication, QFileDialog, QAbstractItemView, QMessageBox
 # from PySide2.QtCore import Qt, QTranslator, Signal, Slot
 # pyside6
-# from deps.ui.stdfViewer_MainWindows_side6 import Ui_MainWindow
+# from deps.ui.forms.stdfViewer_MainWindows_side6 import Ui_MainWindow
 # from PySide6 import QtCore, QtWidgets, QtGui
 # from PySide6.QtWidgets import QApplication, QFileDialog, QAbstractItemView, QMessageBox
 # from PySide6.QtCore import Qt, QTranslator, Signal, Slot

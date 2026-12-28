@@ -40,8 +40,8 @@ from PyQt5.QtWidgets import QAbstractItemView, QFileDialog, QMessageBox
 from xlsxwriter import Workbook
 from xlsxwriter.worksheet import Worksheet
 
-from .exporter.dedup import compute_fid_ranks
-from .SharedSrc import (
+from deps.exporter.dedup import compute_fid_ranks
+from deps.SharedSrc import (
     FAIL_DUT_COLOR,
     LOG_NAME,
     OVRD_DUT_COLOR,
@@ -57,23 +57,26 @@ from .SharedSrc import (
     showCompleteMessage,
     tab,
 )
-from .temperature import format_temperature_group, temperature_sort_key  # fork(falbany) issue #30
-from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
-from .ui.stdfViewer_exportUI import Ui_exportUI
-from .ui.stdfViewer_loadingUI import Ui_loadingUI
+from deps.temperature import (  # fork(falbany) issue #30
+    format_temperature_group,
+    temperature_sort_key,
+)
+from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
+from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
+from deps.ui.forms.stdfViewer_loadingUI import Ui_loadingUI
 
 # pyside2
 # from PySide2 import QtCore, QtWidgets
 # from PySide2.QtWidgets import QAbstractItemView, QFileDialog
 # from PySide2.QtCore import Signal, Slot, QTranslator
-# from .ui.stdfViewer_exportUI_side2 import Ui_exportUI
-# from .ui.stdfViewer_loadingUI_side2 import Ui_loadingUI
+# from deps.ui.forms.stdfViewer_exportUI_side2 import Ui_exportUI
+# from deps.ui.forms.stdfViewer_loadingUI_side2 import Ui_loadingUI
 # pyside6
 # from PySide6 import QtCore, QtWidgets
 # from PySide6.QtWidgets import QAbstractItemView, QFileDialog
 # from PySide6.QtCore import Signal, Slot, QTranslator
-# from .ui.stdfViewer_exportUI_side6 import Ui_exportUI
-# from .ui.stdfViewer_loadingUI_side6 import Ui_loadingUI
+# from deps.ui.forms.stdfViewer_exportUI_side6 import Ui_exportUI
+# from deps.ui.forms.stdfViewer_loadingUI_side6 import Ui_loadingUI
 
 
 logger = logging.getLogger(LOG_NAME)
@@ -1889,7 +1892,7 @@ class stdfExporter(QtWidgets.QDialog):
             # block (context tick counted, its sheets are tickless)
             or ReportSelection.TestCorrelation in selectedContents
         ):
-            from .exporter.progress import dut_block_loop_count  # lazy, like wafer_merge below
+            from deps.exporter.progress import dut_block_loop_count  # lazy, like wafer_merge below
 
             totalLoopCnt += dut_block_loop_count(
                 test_count=len(testTuples),
@@ -1908,7 +1911,7 @@ class stdfExporter(QtWidgets.QDialog):
             if getSetting().gen.hide_remeasured:
                 # 2026-11-13 wafer merge: one extra (Merged) sheet per
                 # real wafer ID spanning 2+ tuples (one progress tick each)
-                from .exporter.wafer_merge import (
+                from deps.exporter.wafer_merge import (
                     merged_wafer_groups,
                 )  # lazy, like the generator import below
 
@@ -1926,7 +1929,7 @@ class stdfExporter(QtWidgets.QDialog):
 
         # fork(falbany): select report generator
         if getSetting().gen.modern_export:
-            from .exporter.generator import (
+            from deps.exporter.generator import (
                 ModernReportGenerator,
             )  # lazy: avoids hard dep at import time
 

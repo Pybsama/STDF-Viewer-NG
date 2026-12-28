@@ -19,7 +19,7 @@ from PyQt5.QtWidgets import QMessageBox
 
 from deps.DataInterface import DataInterface, apply_dut_exclusion
 from deps.SharedSrc import REC, SettingParams, calc_cpk
-from deps.uic_stdExporter import ReportSelection, stdfExporter
+from deps.ui.dialogs.uic_stdExporter import ReportSelection, stdfExporter
 
 
 def test_modern_export_default_true():
@@ -119,7 +119,7 @@ def test_testsummary_enum_member_removed():
     # the fork-added member is gone (gap at 10 accepted — IntEnum needs
     # no contiguity, nothing persists members by value); Stat keeps its
     # upstream value 6
-    from deps.uic_stdExporter import ReportSelection
+    from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
     assert not hasattr(ReportSelection, "TestSummary")
     assert ReportSelection.Stat == 6
@@ -144,7 +144,7 @@ def test_classic_stat_tick_count_guarded_in_modern_mode():
     # its N*S*H*F ticks in Modern mode — the matrix under Stat_cb emits
     # 1+N via hook #5, and the unguarded term double-counted the
     # denominator (progress stalled at ~(1+N)/(N*S*H*F+1+N))
-    source = (Path(__file__).resolve().parents[2] / "deps" / "uic_stdExporter.py").read_text()
+    source = (Path(__file__).resolve().parents[2] / "deps" / "ui" / "dialogs" / "uic_stdExporter.py").read_text()
     assert (
         "if ReportSelection.Stat in selectedContents and not getSetting().gen.modern_export:"
         in source
@@ -212,7 +212,7 @@ def test_report_overview_round_trips():
 def test_overview_enum_member():
     # fork(falbany): the overview joins the fork enum range (11/12 taken, 10
     # stays the upstream gap)
-    from deps.uic_stdExporter import ReportSelection
+    from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
     assert ReportSelection.Overview == 13
 
@@ -351,7 +351,7 @@ class TestExclusionRecomputesStats:
 
 def _grid_slots() -> dict[str, list[tuple[int, ...]]]:
     """Read the generated export UI's grid coordinates without a QApplication."""
-    path = Path(__file__).resolve().parents[2] / "deps" / "ui" / "stdfViewer_exportUI.py"
+    path = Path(__file__).resolve().parents[2] / "deps" / "ui" / "forms" / "stdfViewer_exportUI.py"
     slots: dict[str, list[tuple[int, ...]]] = {}
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if not isinstance(node, ast.Call):

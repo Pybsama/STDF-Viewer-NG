@@ -63,7 +63,7 @@ from deps.exporter.worksheets.test_statistics import (
     _test_cells,
 )
 from deps.exporter.writer import render_dut_summary_sheet
-from deps.uic_stdExporter import ReportSelection
+from deps.ui.dialogs.uic_stdExporter import ReportSelection
 
 # Layout, transposed from the matrix (rows computed from the block lengths,
 # never hard-coded): the attribute block (the transposed BASE_HEADERS) on

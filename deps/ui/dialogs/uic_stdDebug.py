@@ -36,8 +36,7 @@ from PyQt5.QtCore import pyqtSlot as Slot
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
 from deps.SharedSrc import FILE_FILTER, getSetting, showCompleteMessage, updateRecentFolder
-
-from .ui.stdfViewer_debugUI import Ui_debugPanel
+from deps.ui.forms.stdfViewer_debugUI import Ui_debugPanel
 
 prefixRed = """<span style="color:red"><b>"""
 prefixGreen = """<span style="color:green"><b>"""

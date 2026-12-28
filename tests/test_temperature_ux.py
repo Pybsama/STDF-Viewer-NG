@@ -709,7 +709,7 @@ class TestExportDialogTemperatureBox:
     def _dialog(self, qapp, groups=None, viewer_checked=None):
         from unittest.mock import MagicMock
 
-        from deps.uic_stdExporter import stdfExporter
+        from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
         parent = QtWidgets.QWidget()
         parent.data_interface = None
@@ -752,7 +752,7 @@ class TestExportDialogTemperatureBox:
         dlg.deleteLater()
 
     def test_split_temperature_toggle_persists_the_setting(self, qapp, monkeypatch):
-        import deps.uic_stdExporter as exporter_module
+        import deps.ui.dialogs.uic_stdExporter as exporter_module
         from deps.SharedSrc import getSetting
 
         dumped = []
@@ -772,7 +772,7 @@ class TestExportDialogTemperatureBox:
         progressDisplayer and must fetch through the main window — calling
         the exporter dialog's method directly crashed every Modern export
         with a DUT block (AttributeError)."""
-        from deps.uic_stdExporter import progressDisplayer
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
 
         groups = [-5.0, 25.0, 85.0]
         dlg = self._dialog(qapp, groups=groups, viewer_checked=[25.0])
@@ -810,7 +810,7 @@ class TestExportDialogTemperatureBox:
 class TestSettingsDialogRegexRow:
     def test_regex_row_exists_and_round_trips(self, qapp):
         from deps.SharedSrc import getSetting
-        from deps.uic_stdSettings import stdfSettings
+        from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
         settings = getSetting()
         dlg = stdfSettings(None)
@@ -898,7 +898,7 @@ class TestTemperatureSelectionSection:
         from types import SimpleNamespace
         from unittest.mock import MagicMock
 
-        from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
         win = QtWidgets.QMainWindow()
         ui = Ui_MainWindow()
@@ -1042,7 +1042,7 @@ class TestFileInfoRowHeight:
     def _holder(self, main_window_module):
         from types import MethodType, SimpleNamespace
 
-        from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
         win = QtWidgets.QMainWindow()
         ui = Ui_MainWindow()

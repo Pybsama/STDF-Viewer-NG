@@ -23,7 +23,7 @@ from deps.CollapsibleSection import (
     CollapsibleSection,
 )
 from deps.SharedSrc import SettingParams
-from deps.ui.stdfViewer_MainWindows import (
+from deps.ui.forms.stdfViewer_MainWindows import (
     SELECTION_HANDLE_WIDTH_PX,
     Ui_MainWindow,
 )

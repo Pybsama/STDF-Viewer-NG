@@ -28,7 +28,7 @@
 Modern xlsxwriter report generator: plain, Test Summary and chart sheets.
 
 ``ModernReportGenerator`` subclasses the classic ``reportGenerator`` from
-``deps.uic_stdExporter`` and keeps its threading contract verbatim — the
+``deps.ui.dialogs.uic_stdExporter`` and keeps its threading contract verbatim — the
 inherited ``generate_report`` slot, the ``waitFor*`` data handshake, the
 ``forceQuit`` early-exits and the ``loopCount`` / ``sendProgress`` cadence —
 while writing the workbook with xlsxwriter through the exporter theme and
@@ -92,7 +92,7 @@ from deps.exporter.writer import (
     write_body_cell,
 )
 from deps.SharedSrc import getSetting
-from deps.uic_stdExporter import (
+from deps.ui.dialogs.uic_stdExporter import (
     ReportSelection,
     dataChannel,
     reportGenerator,

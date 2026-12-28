@@ -132,7 +132,7 @@ def corr_host(qapp, main_window_module):
 
     from PyQt5 import QtGui
 
-    from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+    from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
     w = QtWidgets.QMainWindow()
     ui = Ui_MainWindow()

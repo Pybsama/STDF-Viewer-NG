@@ -30,7 +30,7 @@ Plain-table spec builders and scaled image embedding.
 ``insert_report_image`` embeds a chart PNG through xlsxwriter (Pillow probes
 the pixel size, the scale reaches insert_image), scaled to a target print
 width and returns the sheet rows it spans, mirroring the classic exporter's
-spacing math (uic_stdExporter.py).
+spacing math (deps/ui/dialogs/uic_stdExporter.py).
 """
 
 from io import BytesIO

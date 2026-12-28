@@ -32,9 +32,9 @@ from PyQt5.QtCore import pyqtSlot as Slot
 # pyqt5
 from PyQt5.QtWidgets import QDialog, QFileDialog, QMessageBox
 
-from .SharedSrc import FILE_FILTER, hasWritableOutputDirectory, showCompleteMessage
-from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
-from .ui.stdfViewer_convertUI import Ui_ConvertUI
+from deps.SharedSrc import FILE_FILTER, hasWritableOutputDirectory, showCompleteMessage
+from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
+from deps.ui.forms.stdfViewer_convertUI import Ui_ConvertUI
 
 
 class flags:
