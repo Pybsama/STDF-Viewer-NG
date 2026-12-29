@@ -84,6 +84,10 @@ def _holder(main_window_module, qapp, tests=None, heads=(1,)):
         "_finishChartBuild",
         "_stopChartBuild",
         "onTerminateLoad",
+        # issue #71: the finish path consults these when a batch ends
+        # with an empty tab layout
+        "_emptyStateMessage",
+        "_insertEmptyStateIfNeeded",
     ):
         setattr(holder, name, MethodType(getattr(main_window_module.MyWindow, name), holder))
     return holder

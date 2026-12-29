@@ -18,6 +18,176 @@ from PyQt5 import QtWidgets
 
 from deps.theme import build_dark_palette, build_light_palette
 
+# ---------------------------------------------------------------------------
+# Task 2: the layout-level empty-state hook in ChartsTabsMixin
+# (deps/panel/charts_tabs.py). Holder pattern copied from
+# tests/test_chart_build_batching.py — real mixin methods on a
+# SimpleNamespace with a fake ui and real QVBoxLayouts.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def main_window_module():
+    """Import the dashed-name STDF-Viewer.py via importlib (conftest pattern)
+    so the real ChartsTabsMixin methods can bind onto a holder."""
+    import importlib.util
+    from pathlib import Path
+
+    main_script = Path(__file__).resolve().parent.parent / "STDF-Viewer.py"
+    spec = importlib.util.spec_from_file_location(
+        "stdf_viewer_main_mod_p7t2", main_script
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _empty_holder(main_window_module, qapp, tests=None, current_tab=None):
+    """A holder whose genPlot returns None (fully-empty data) — both the
+    "no test selected" and the "selection yields nothing" cases funnel
+    through a finished build with an empty tab layout."""
+    from types import MethodType, SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from deps.SharedSrc import tab
+
+    holder = SimpleNamespace()
+    win = QtWidgets.QMainWindow()
+    holder._win = win
+    holder.currentTab = current_tab if current_tab is not None else tab.Trend
+    holder.tests = list(tests) if tests is not None else []
+    holder.calls = []
+    holder.statuses = []
+    holder._fileLoading = False
+    holder.CHART_BUILD_SLICE_MS = main_window_module.MyWindow.CHART_BUILD_SLICE_MS
+    progress = QtWidgets.QProgressBar(win)
+    progress.setMaximum(10000)
+    holder.ui = SimpleNamespace(
+        tabControl=SimpleNamespace(currentIndex=lambda: holder.currentTab),
+        loaderProgress=progress,
+        stopLoadButton=QtWidgets.QToolButton(win),
+    )
+    holder.tab_dict = {}
+    for t in tab:
+        container = QtWidgets.QWidget(win)
+        layout = QtWidgets.QVBoxLayout(container)
+        holder.tab_dict[t] = {"layout": layout, "scroll": None}
+    holder.data_interface = MagicMock()
+    holder.data_interface.hasTemperatureSplit.return_value = False
+    holder.getCheckedSites = lambda: [-1]
+    holder.getCheckedHeads = lambda: [1]
+    holder.getCheckedFiles = lambda: [0]
+    holder.getCheckedTemperatures = lambda: []
+    holder._activeDutExclusion = lambda files: None
+    holder.isKeepAllRuns = lambda: False
+    holder.getSelectedTests = lambda: list(holder.tests)
+    holder.tr = lambda s: s
+    holder.statusBar = lambda: SimpleNamespace(showMessage=lambda *a: None)
+    holder.updateStatus = lambda msg, **kw: holder.statuses.append(msg)
+    holder.updateTestDataTable = lambda: None
+    holder.tmodel_dut = MagicMock()
+    holder.proxyModel_tmodel_dut = MagicMock()
+
+    def genPlot(testTuple, head, selectSites, tabType, selectFiles,
+                dut_exclusion=None, include_superseded=False, select_temps=None):
+        holder.calls.append((testTuple, head))
+        return None  # fully-empty data — the funnel case
+
+    holder.genPlot = genPlot
+    for name in (
+        "updateTabContent",
+        "clearCurrentTab",
+        "_cancelChartBuild",
+        "_startChartBuild",
+        "_chartBuildSlice",
+        "_updateChartBuildProgress",
+        "_addChartToLayout",
+        "_finishChartBuild",
+        "_emptyStateMessage",
+        "_insertEmptyStateIfNeeded",
+    ):
+        method = getattr(main_window_module.MyWindow, name, None)
+        if method is not None:
+            setattr(holder, name, MethodType(method, holder))
+    return holder
+
+
+def _drain(qapp, holder):
+    for _ in range(200):
+        qapp.processEvents()
+        if not getattr(holder, "_chartBuildActive", False):
+            qapp.processEvents()
+            break
+
+
+def _layout_widgets(layout):
+    return [layout.itemAt(i).widget() for i in range(layout.count())]
+
+
+class TestEmptyStateHook:
+    def test_no_selection_shows_message_a(self, qapp, main_window_module):
+        """No tests selected → "Select a test to plot" with the Filters hint."""
+        from deps.SharedSrc import tab
+
+        holder = _empty_holder(main_window_module, qapp, tests=[])
+        holder.updateTabContent()
+        widgets = _layout_widgets(holder.tab_dict[tab.Trend]["layout"])
+        states = [w for w in widgets if isinstance(w, ChartEmptyState)]
+        assert len(states) == 1
+        assert states[0].title() == "Select a test to plot"
+        assert "Filters panel" in states[0].hint()
+
+    def test_invalid_selection_shows_message_b(self, qapp, main_window_module):
+        """Tests selected but every genPlot returns None → message B."""
+        from deps.SharedSrc import tab
+
+        holder = _empty_holder(main_window_module, qapp, tests=[(1, 0, "T1")])
+        holder.updateTabContent()
+        _drain(qapp, holder)
+        widgets = _layout_widgets(holder.tab_dict[tab.Trend]["layout"])
+        states = [w for w in widgets if isinstance(w, ChartEmptyState)]
+        assert len(states) == 1
+        assert states[0].title() == "No data for this selection"
+
+    def test_valid_chart_shows_no_empty_state(self, qapp, main_window_module):
+        """A real chart in the layout → no empty state alongside it."""
+        from deps.SharedSrc import tab
+
+        holder = _empty_holder(main_window_module, qapp, tests=[(1, 0, "T1")])
+
+        def genPlot(*args, **kwargs):
+            holder.calls.append(args[:2])
+            return QtWidgets.QGraphicsView()
+
+        holder.genPlot = genPlot
+        holder.updateTabContent()
+        _drain(qapp, holder)
+        widgets = _layout_widgets(holder.tab_dict[tab.Trend]["layout"])
+        assert not any(isinstance(w, ChartEmptyState) for w in widgets)
+        assert widgets  # the chart itself is there
+
+    def test_wafer_variant_message(self, qapp, main_window_module):
+        """Wafer tab with no wafer selected → the wafer copy."""
+        from deps.SharedSrc import tab
+
+        holder = _empty_holder(main_window_module, qapp, tests=[], current_tab=tab.Wafer)
+        holder.updateTabContent()
+        widgets = _layout_widgets(holder.tab_dict[tab.Wafer]["layout"])
+        states = [w for w in widgets if isinstance(w, ChartEmptyState)]
+        assert len(states) == 1
+        assert states[0].title() == "Select a wafer to plot"
+
+    def test_exactly_one_empty_state_no_duplicates(self, qapp, main_window_module):
+        """A second updateTabContent must not stack a second empty state."""
+        from deps.SharedSrc import tab
+
+        holder = _empty_holder(main_window_module, qapp, tests=[])
+        holder.updateTabContent()
+        holder.updateTabContent()
+        widgets = _layout_widgets(holder.tab_dict[tab.Trend]["layout"])
+        states = [w for w in widgets if isinstance(w, ChartEmptyState)]
+        assert len(states) == 1
+
 
 @pytest.fixture(scope="module")
 def qapp():

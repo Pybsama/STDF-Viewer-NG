@@ -30,6 +30,8 @@ from deps.SharedSrc import (
     tab,
 )
 from deps.temperature import format_temperature_group
+from deps.ui.chart_empty_state import ChartEmptyState
+from deps.workspace import FILTERS_SHORTCUT, _shortcut_label
 
 
 class ChartsTabsMixin:
@@ -60,6 +62,42 @@ class ChartsTabsMixin:
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
 
+    def _emptyStateMessage(self, tabType: tab, selTests: list) -> tuple:
+        """The (title, hint) copy for an empty chart tab (issue #71, P7).
+
+        Both funnel cases — "no test selected" and "selection yields
+        nothing" — reach the same empty layout; only ``selTests``
+        distinguishes them (see the spec's Part 1 message table). The
+        hint embeds the REAL Filters-panel shortcut via workspace's
+        platform-aware ``_shortcut_label`` (the issue's "Cmd+F" copy was
+        wrong — no such shortcut exists; the panel is Ctrl+Shift+F).
+        """
+        if tabType == tab.Wafer:
+            return (self.tr("Select a wafer to plot"), self.tr("Pick a wafer in the list above"))
+        if not selTests:
+            title = self.tr("Select a test to plot")
+            hint = self.tr(
+                "Pick a test in the Filters panel or press {0} to show it"
+            ).format(_shortcut_label(FILTERS_SHORTCUT))
+            return (title, hint)
+        return (
+            self.tr("No data for this selection"),
+            self.tr("Adjust the file, site or temperature filters, or pick another test"),
+        )
+
+    def _insertEmptyStateIfNeeded(self, layout, tabType: tab, selTests: list) -> None:
+        """Show exactly one ChartEmptyState when a finished build left the
+        tab layout empty (issue #71, P7 item 1).
+
+        Called from both finish paths — the zero-work early return in
+        _startChartBuild (nothing was ever queued) and _finishChartBuild
+        (every genPlot came back empty). One widget, inserted once; the
+        next refresh's clearCurrentTab deletes it with the charts.
+        """
+        if layout is None or layout.count() > 0:
+            return
+        layout.addWidget(ChartEmptyState(*self._emptyStateMessage(tabType, selTests)))
+
     def _startChartBuild(self, layout, workItems, ctx):
         self._cancelChartBuild()
         items = list(workItems)
@@ -69,6 +107,13 @@ class ChartsTabsMixin:
             # table here or the previous selection's rows stay visible
             if ctx.get("tabType") == tab.Correlate:
                 self.updateStatTableContent()
+            # fork(falbany) issue #71: zero work items means zero charts
+            # will ever land in this layout — show the empty state now.
+            # Bin fakes selTests = [""] in updateTabContent, so _selTests
+            # already carries the right discriminator for every tab.
+            self._insertEmptyStateIfNeeded(
+                layout, ctx.get("tabType"), ctx.get("_selTests", [])
+            )
             return
         gen = self._chartBuildGen
         self._chartBuildActive = True
@@ -133,6 +178,10 @@ class ChartsTabsMixin:
 
     def _finishChartBuild(self):
         finishedCtx = self._chartBuildCtx
+        # fork(falbany) issue #71: capture the layout before the batch
+        # state clears (same pattern as finishedCtx) — the empty-state
+        # check below inserts into it
+        finishedLayout = self._chartBuildLayout
         self._chartBuildActive = False
         self._chartBuildQueue = []
         self._chartBuildLayout = None
@@ -142,6 +191,14 @@ class ChartsTabsMixin:
         # publish them now that every pair is in
         if finishedCtx is not None and finishedCtx.get("tabType") == tab.Correlate:
             self.updateStatTableContent()
+        # fork(falbany) issue #71: a finished batch whose layout stayed
+        # empty (every genPlot returned None) shows the empty state
+        if finishedCtx is not None and finishedLayout is not None:
+            self._insertEmptyStateIfNeeded(
+                finishedLayout,
+                finishedCtx.get("tabType"),
+                finishedCtx.get("_selTests", []),
+            )
         if not getattr(self, "_fileLoading", False):
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
@@ -447,6 +504,10 @@ class ChartsTabsMixin:
             "selFiles": selFiles,
             "excl": excl,
             "keepAll": keepAll,
+            # fork(falbany) issue #71: the selection the empty-state
+            # message discriminates on when a build finishes empty (Bin
+            # keeps its fake [""] — message B is correct there too)
+            "_selTests": selTests,
             # issue #54: the correlation "B" tuple + its per-head vector
             # cache (one fetch per head for the whole batch)
             "_corrB": bTuple,
