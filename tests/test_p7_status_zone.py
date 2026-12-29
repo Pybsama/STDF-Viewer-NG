@@ -550,3 +550,22 @@ class TestInfoTabPill:
         holder.currentTab = _tab.Info
         holder.updateTabContent()
         assert ("set_selection", None) in holder.statusZone.calls
+
+
+# ---------------------------------------------------------------------------
+# Review Finding 6: set_counts's docstring promises "any None → the idle
+# copy" — the code must honor it (a partial-None call raised TypeError)
+# ---------------------------------------------------------------------------
+
+
+class TestCountsGuard:
+    def test_set_counts_partial_none_is_idle_copy(self, qapp):
+        """set_counts(2, None, None) must not raise — the docstring
+        promises any-None → the idle copy (review finding 6b)."""
+        zone = StatusContextZone()
+        zone.set_counts(2, None, None)
+        assert zone.counts_text() == "No files loaded"
+        zone.set_counts(None, 5, None)
+        assert zone.counts_text() == "No files loaded"
+        zone.set_counts(2, 10, 4)
+        assert "10" in zone.counts_text()

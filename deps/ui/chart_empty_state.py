@@ -43,8 +43,10 @@ class ChartEmptyState(QtWidgets.QWidget):
     """A centered ghost glyph + title + hint for an empty chart tab.
 
     The title/hint copy is owned by the caller (the charts_tabs hook);
-    this widget only renders it. The hint may be rich text (the hook
-    embeds a kbd-chip ``<span>`` for the Filters-panel shortcut).
+    this widget only renders it. Both labels are PLAIN TEXT: the hook
+    renders the Filters-panel shortcut through workspace's
+    ``_shortcut_label`` as platform glyphs (e.g. ⌘⇧F), not as HTML —
+    MutedLabel's drawText would show markup literally.
     """
 
     def __init__(self, title: str, hint: str = "", parent=None):
@@ -84,7 +86,7 @@ class ChartEmptyState(QtWidgets.QWidget):
         return self._title
 
     def hint(self) -> str:
-        """The current hint copy (raw, possibly rich text)."""
+        """The current hint copy (plain text)."""
         return self._hint
 
     def setTitle(self, title: str) -> None:
@@ -93,7 +95,8 @@ class ChartEmptyState(QtWidgets.QWidget):
         self._applyCopy()
 
     def setHint(self, hint: str) -> None:
-        """Swap the hint copy in place (may embed a kbd-chip ``<span>``)."""
+        """Swap the hint copy in place (plain text; shortcut glyphs come
+        pre-rendered from workspace's ``_shortcut_label``)."""
         self._hint = hint
         self._applyCopy()
 
@@ -114,13 +117,9 @@ class ChartEmptyState(QtWidgets.QWidget):
         self._titleLabel.setFont(titleFont)
 
         self._hintLabel.setText(self._hint)
-        # fork(falbany) issue #71: the hint is rich text so the hook can
-        # embed the shortcut as a kbd-chip <span>; Qt only honors the
-        # HTML form when the format is declared RichText explicitly.
-        # (Qt5 enum names; astroid cannot introspect them — E1101 disabled.)
-        self._hintLabel.setTextFormat(
-            QtCore.Qt.TextFormat.RichText  # pylint: disable=no-member
-        )
+        # fork(falbany) issue #71: plain text on purpose — MutedLabel's
+        # drawText renders markup literally, and the hook passes the
+        # shortcut as platform glyphs (⌘⇧F), not HTML
         hintFont = self._hintLabel.font()
         hintFont.setPixelSize(13)
         self._hintLabel.setFont(hintFont)

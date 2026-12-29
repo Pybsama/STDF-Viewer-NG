@@ -332,10 +332,13 @@ class StatusContextZone(QtWidgets.QWidget):
     def set_counts(self, files, tests, sites) -> None:
         """"N files loaded · M tests · K sites"; any None → the idle copy.
 
+        Callers pass all three together or none at all (the loaders hand
+        over complete populations); honoring ANY None keeps that
+        contract forgiving instead of raising on a partial update.
         Numbers carry thousands separators (1,234) — the mockup's copy
         and the File Info header's convention.
         """
-        if files is None:
+        if files is None or tests is None or sites is None:
             self._countsLabel.setText(self.tr("No files loaded"))
             return
         text = self.tr("{0} files loaded · {1} tests · {2} sites").format(
