@@ -211,6 +211,12 @@ class StatsToolbarController(QtCore.QObject):
         self.export_btn.clicked.connect(lambda: self.exportSelection(self.table.window()))  # pylint: disable=no-member
         self.density_btn.toggled.connect(self.setDensityComfortable)  # pylint: disable=no-member
         self.density_btn.setChecked(True)  # checked = comfortable (issue #70)
+        # Ctrl/Cmd+C on the table copies the selected cells (platform
+        # standard key, WidgetWithChildren scope so other tables/text
+        # fields are untouched)
+        copy_sc = QtWidgets.QShortcut(QtGui.QKeySequence.StandardKey.Copy, tableView)  # pylint: disable=no-member
+        copy_sc.setContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)  # pylint: disable=no-member
+        copy_sc.activated.connect(self.copySelection)  # pylint: disable=no-member
         self.copy_btn.setEnabled(False)
         self.export_btn.setEnabled(False)
         rail_layout.addStretch(1)

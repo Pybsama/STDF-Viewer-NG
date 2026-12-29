@@ -751,3 +751,31 @@ def test_identity_scope_line_uses_disabled_ink(qapp):
     assert any(blue_dominant(y) for y in range(16, 32)), (
         "scope line must render in the Disabled text ink"
     )
+
+
+def test_ctrl_cmd_c_copies_the_selection(qapp):
+    """Ctrl/Cmd+C on the data table copies the selected cells (the same
+    WYSIWYG TSV the rail's Copy button produces)."""
+    from PyQt5.QtGui import QKeySequence
+
+    ctl, table = _controller(qapp)
+    shortcuts = [
+        s for s in table.findChildren(QtWidgets.QShortcut)
+        if s.key() == QKeySequence.Copy
+    ]
+    assert shortcuts, "no Copy shortcut on the data table"
+    assert shortcuts[0].context() == QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut
+
+    m = table.model()
+    sel = table.selectionModel()
+    for r, c in [(0, 0), (0, 2)]:
+        sel.select(m.index(r, c), QtCore.QItemSelectionModel.SelectionFlag.Select)
+    clipboard = QtWidgets.QApplication.clipboard()
+    clipboard.clear()
+    shortcuts[0].activated.emit()
+    assert clipboard.text() == "1136 · sim3 ref\tV"
+    # empty selection → no-op, clipboard untouched
+    sel.clearSelection()
+    clipboard.clear()
+    shortcuts[0].activated.emit()
+    assert clipboard.text() == ""
