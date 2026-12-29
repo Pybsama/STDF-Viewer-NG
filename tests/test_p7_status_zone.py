@@ -569,3 +569,37 @@ class TestCountsGuard:
         assert zone.counts_text() == "No files loaded"
         zone.set_counts(2, 10, 4)
         assert "10" in zone.counts_text()
+
+
+# ---------------------------------------------------------------------------
+# Live-use fix #3 (user report): switching to Detailed-Info keeps the
+# previous chart tab's render time — Info renders no charts, so the stale
+# value must hide until the next real build
+# ---------------------------------------------------------------------------
+
+
+class TestInfoTabRender:
+    def test_info_tab_hides_stale_render_time(self, qapp, batching_module):
+        """A chart build sets a render time; entering the Info tab must
+        hide it (no charts rendered there)."""
+        from deps.SharedSrc import tab as _tab
+
+        holder = _batch_holder(
+            batching_module, qapp, [(1, 0, "T1")], QtWidgets.QGraphicsView
+        )
+        holder.updateTabContent()
+        _drain_build(qapp, holder)
+        assert any(name == "set_render" for name, _ in holder.statusZone.calls)
+
+        holder.currentTab = _tab.Info
+        holder.updateTabContent()
+        assert ("set_render", None) in holder.statusZone.calls
+
+    def test_info_tab_with_no_prior_render_stays_hidden(self, qapp, batching_module):
+        """Info first (no build ever ran): set_render(None) is harmless."""
+        from deps.SharedSrc import tab as _tab
+
+        holder = _batch_holder(batching_module, qapp, [], QtWidgets.QGraphicsView)
+        holder.currentTab = _tab.Info
+        holder.updateTabContent()
+        assert ("set_render", None) in holder.statusZone.calls

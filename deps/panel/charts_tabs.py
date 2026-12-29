@@ -519,10 +519,13 @@ class ChartsTabsMixin:
             # chart-build path that refreshes the selection pill — update
             # it here so selecting tests while browsing the Detailed-Info
             # tables still reads (live-use fix 2026-12-29; Info is never
-            # the wafer tab)
+            # the wafer tab). The render time hides with it: the Info tab
+            # renders no charts, so the previous chart tab's measurement
+            # would read as if it belonged here (live-use fix #3).
             zone = self._statusZone()
             if zone is not None:
                 zone.set_selection(format_selection(self.getSelectedTests(), False))
+                zone.set_render(None)
             return
 
         # get selected tests
