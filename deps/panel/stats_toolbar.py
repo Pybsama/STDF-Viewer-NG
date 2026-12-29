@@ -1,9 +1,20 @@
-"""Stats toolbar controller (issue #70): the strip above ``dataTable``.
+"""Stats-table sidebar rail and helpers (issue #70).
 
-Owns the title/row-count labels, TSV copy, xlsx export of the selection,
-the name-keyed column-chooser state and the density toggle. Reads the
-table's model each time it acts — the stats panel swaps models per tab, so
-nothing is cached across refills.
+Layout: ``StatsToolbarController`` embeds a container of
+``[rail | dataTable]`` beside the table (layout-sidebar design) and wires
+copy/export/chooser/density. Module-level helpers:
+
+- ``apply_stats_table_presentation``  grid-off + column presentation
+- ``selection_to_tsv``                WYSIWYG clipboard text
+- ``bw_bare_table``                   header line + bare values for the
+                                      bin/wafer self-labelled cells
+- ``split_bw_label``                  identity split for bwmodel labels
+                                      (lives in customizedQtClass,
+                                      re-exported here)
+
+MAINTENANCE: column set changes flow through
+``StatsPanelMixin.updateStatTableContent`` (auto-size pass per column-set
+change) -> ``fit_first_column`` (identity takes the slack on resize).
 """
 
 from PyQt5 import QtCore, QtGui, QtWidgets
@@ -15,11 +26,12 @@ from deps.exporter.selection_export import export_selection_xlsx
 
 COMFORTABLE_ROW_HEIGHT = 34
 COMPACT_ROW_HEIGHT = 28
-# user report: the Test column autosized narrower than the identity needs —
-# a width floor applied after each auto-size pass
-MIN_IDENTITY_WIDTH = 220
 
-
+# v2 ruling (issue #70): the fixed leading columns of the bin/wafer
+# self-labelled cells, in canonical display order; per-bin and per-wafer-id
+# columns follow in first-seen order (see getBinStatistics/getWaferStatistics
+# "HHeader" in DataInterface — the display layer strips the labels into bare
+# values)
 BW_FIXED_COLUMNS = [
     "Yield", "Total", "Pass", "Failed", "Unknown", "Superseded", "Excluded",
 ]
@@ -171,7 +183,6 @@ class StatsToolbarController(QtCore.QObject):
     indexes shift between PTR/MPR/FTR header sets, names do not."""
 
     RAIL_WIDTH = 30
-    MIN_IDENTITY_WIDTH = MIN_IDENTITY_WIDTH  # module const; see above
 
     def __init__(self, tableView):
         QtCore.QObject.__init__(self)
@@ -243,7 +254,6 @@ class StatsToolbarController(QtCore.QObject):
         self.table.setMinimumHeight(
             self.table.horizontalHeader().height() + self.rail.sizeHint().height()
         )
-        self._col0_content_fit = 0
         self.table.installEventFilter(self)
 
     def _embed_sidebar(self, tableView):
@@ -288,7 +298,6 @@ class StatsToolbarController(QtCore.QObject):
         )
         fit0 = max(
             self.table.horizontalHeader().sectionSizeHint(0),
-            self._col0_content_fit,
             self.FIRST_COLUMN_MIN_WIDTH,
         )
         target = max(fit0, viewport_w - others)
@@ -312,14 +321,8 @@ class StatsToolbarController(QtCore.QObject):
             return False
         return False
 
-    def capture_content_fit(self, width: int):
-        """Record the auto-sized identity width (the ResizeToContents pass
-        runs in the stats panel) so fit_first_column never shrinks below
-        the content."""
-        self._col0_content_fit = max(self._col0_content_fit, width)
-
     def apply_icons(self):
-        """Render every glyph from the CURRENT palette (Normal + Disabled)."""
+        """Re-render every glyph from the CURRENT palette (Normal + Disabled)."""
         palette = QtWidgets.QApplication.palette()
         normal = palette.color(QtGui.QPalette.ColorRole.WindowText)  # pylint: disable=no-member
         disabled = palette.color(
@@ -340,13 +343,14 @@ class StatsToolbarController(QtCore.QObject):
         self.copy_btn.setEnabled(has)
         self.export_btn.setEnabled(has)
 
-    # -- labels ------------------------------------------------------------
+    # -- labels (title/badge live here; the badge follows setRowCount) -----
     def setRowCount(self, n: int):
         """Show the row count in the rail badge (bare number, centred —
         the rail is 30 px wide; the tooltip carries "N rows"). The badge
         font scales down for wide counts so the value never clips."""
         self._count = n
-        self.badge_label.setText(str(n))
+        # >999 abbreviates ("1K+", "123K+"); the tooltip keeps the real count
+        self.badge_label.setText(str(n) if n <= 999 else f"{n // 1000}K+")
         self._fit_badge_font()
         self.badge_label.setToolTip(_tr("%d rows") % n)
 
@@ -428,7 +432,7 @@ class StatsToolbarController(QtCore.QObject):
             rows.append(row)
         return rows
 
-    # -- column chooser ----------------------------------------------------
+    # -- column chooser (name-keyed hidden_map; see apply_hidden_map) ------
     def rebuildColumnMenu(self):
         """Rebuild the checkable per-column menu from the CURRENT model; the
         last visible column can never be unchecked (its action disables)."""
@@ -453,6 +457,7 @@ class StatsToolbarController(QtCore.QObject):
         self._updateChooserGuard()
 
     def _onColumnToggled(self, col: int, name: str, checked: bool):
+        """Record the choice under the RAW header name and apply it live."""
         self.hidden_map[name] = not checked
         self.table.setColumnHidden(col, not checked)
         self._updateChooserGuard()
@@ -484,7 +489,7 @@ class StatsToolbarController(QtCore.QObject):
             self.table.setColumnHidden(col, bool(self.hidden_map.get(name, False)))
         self._updateChooserGuard()
 
-    # -- density -----------------------------------------------------------
+    # -- density (applies immediately via resizeSections(Fixed)) -----------
     def row_height(self) -> int:
         """The stats-table default row height for the current density."""
         return COMFORTABLE_ROW_HEIGHT if self.density_comfortable else COMPACT_ROW_HEIGHT

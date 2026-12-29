@@ -482,13 +482,18 @@ def test_rail_badge_counts_and_buttons_exist(qapp):
     ctl, _table = _controller(qapp)
     ctl.setRowCount(7)
     assert ctl.badge_label.text() == "7"
-    # centered on the pill (user ruling supersedes right-alignment)
+    # centered on the pill
     assert ctl.badge_label.alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter
-    # the font scales down for wide counts so the value never clips
+    # >999 abbreviates to "NK+"; the tooltip carries the real number
     ctl.setRowCount(123456)
-    assert ctl.badge_label.font().pixelSize() <= 8
+    assert ctl.badge_label.text() == "123K+"
+    assert "123456 rows" in ctl.badge_label.toolTip()
     ctl.setRowCount(3)
-    assert ctl.badge_label.font().pixelSize() >= 10
+    assert ctl.badge_label.text() == "3"
+    ctl.setRowCount(999)
+    assert ctl.badge_label.text() == "999"
+    ctl.setRowCount(1000)
+    assert ctl.badge_label.text() == "1K+"
     for attr in ("copy_btn", "export_btn", "columns_btn", "density_btn"):
         btn = getattr(ctl, attr)
         assert btn.parentWidget() is ctl.rail
@@ -544,14 +549,6 @@ def test_table_minimum_height_carries_the_rail(qapp):
     ctl, table = _controller(qapp)
     assert table.minimumHeight() == table.horizontalHeader().height() + ctl.rail.sizeHint().height()
     # and shrinking the viewport cannot clip the rail away
-
-
-def test_identity_column_width_floor(host=None):
-    """User report: the Test column autosized too narrow and the identity
-    elided immediately — give it a width floor after the auto-size pass."""
-    from deps.panel.stats_toolbar import MIN_IDENTITY_WIDTH
-
-    assert MIN_IDENTITY_WIDTH >= 200
 
 
 # ---------------------------------------------------------------------------

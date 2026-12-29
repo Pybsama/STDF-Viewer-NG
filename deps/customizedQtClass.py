@@ -963,6 +963,19 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
             return ""
 
 
+# ===========================================================================
+# issue #70 — Test Statistics table additions
+#
+# Everything between this banner and ``class MergeTableModel`` belongs to the
+# stats-table refresh: identity/label parsing (``parse_identity``,
+# ``split_bw_label``, ``prettify_segments``), the stats model extensions
+# (identity column 0, sort, alignment), the row separator, and the two
+# delegates (``StatsIdentityDelegate``, ``StatsCpkDelegate``). When fixing
+# or extending the table, start here; the runtime wiring lives in
+# deps/panel/stats_panel.py + deps/panel/stats_toolbar.py.
+# ===========================================================================
+
+
 def split_bw_label(label: str) -> "tuple[str, str]":
     """Split a bwmodel vertical-header label into (line1, line2) for the
     identity column (v2 ruling, issue #70). Bin labels give the bin family
