@@ -187,8 +187,10 @@ class StatsToolbarController(QtCore.QObject):
         rail_layout.setSpacing(6)
         self.badge_label = QtWidgets.QLabel(self.rail)
         self.badge_label.setObjectName("stats_rail_count")
-        self.badge_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
-        self.badge_label.setFixedWidth(22)
+        self.badge_label.setAlignment(
+            QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter
+        )  # pylint: disable=no-member
+        self.badge_label.setMinimumWidth(22)
         rail_layout.addWidget(self.badge_label)
         self.copy_btn = QtWidgets.QToolButton(self.rail)
         self.copy_btn.setObjectName("stats_copy_btn")
@@ -235,9 +237,11 @@ class StatsToolbarController(QtCore.QObject):
         self._embed_sidebar(tableView)
         # the rail is a layout column: it propagates no minimum size to the
         # outer layout, so the table carries the floor — the dock then opens
-        # (and stops shrinking) tall enough to show the whole rail
+        # (and stops shrinking) tall enough to show the whole rail (round-4
+        # ruling: the +34px bonus is retired — the sidebar layout needs no
+        # extra headroom)
         self.table.setMinimumHeight(
-            self.table.horizontalHeader().height() + self.rail.sizeHint().height() + 34
+            self.table.horizontalHeader().height() + self.rail.sizeHint().height()
         )
         self._col0_content_fit = 0
         self.table.installEventFilter(self)

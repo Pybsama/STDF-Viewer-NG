@@ -480,6 +480,8 @@ def test_rail_badge_counts_and_buttons_exist(qapp):
     ctl, _table = _controller(qapp)
     ctl.setRowCount(7)
     assert ctl.badge_label.text() == "7"
+    # right-aligned so a 3-digit count reads cleanly in the pill
+    assert ctl.badge_label.alignment() & QtCore.Qt.AlignmentFlag.AlignRight
     for attr in ("copy_btn", "export_btn", "columns_btn", "density_btn"):
         btn = getattr(ctl, attr)
         assert btn.parentWidget() is ctl.rail
@@ -523,8 +525,9 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
     assert ui.dataTable.horizontalHeader().stretchLastSection() is False
     # the rail is an overlay — it propagates no minimum size, so the table
     # carries the dock-height floor (user report: the dock clipped the rail)
-    # dock-height ruling: +34 px beyond the rail so every icon shows
-    assert ui.dataTable.minimumHeight() >= ctl.rail.sizeHint().height() + 34
+    # round-4 ruling: the sidebar layout shows the whole rail — the +34px
+    # bonus is retired; the floor is exactly header + rail hint
+    assert ui.dataTable.minimumHeight() <= ui.dataTable.horizontalHeader().height() + ctl.rail.sizeHint().height()
     # density starts checked = comfortable
     assert ctl.density_btn.isChecked()
     assert ctl.density_comfortable
@@ -532,7 +535,7 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
 
 def test_table_minimum_height_carries_the_rail(qapp):
     ctl, table = _controller(qapp)
-    assert table.minimumHeight() >= ctl.rail.sizeHint().height() + 34 >= 174
+    assert table.minimumHeight() == table.horizontalHeader().height() + ctl.rail.sizeHint().height()
     # and shrinking the viewport cannot clip the rail away
 
 

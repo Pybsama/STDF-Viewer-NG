@@ -902,7 +902,11 @@ class TestStatsTableQSS:
             "QWidget#stats_rail { background-color: palette(button);"
             " border: 1px solid palette(mid); border-radius: 8px; }" in qss
         )
-        assert "QLabel#stats_rail_count {" in qss
+        assert (
+            "QLabel#stats_rail_count { color: palette(text);"
+            " background-color: palette(button); border: 1px solid palette(mid);"
+            " border-radius: 8px; }" in qss
+        )
         assert "QWidget#stats_rail QToolButton {" in qss
 
     def test_global_header_rule_unchanged(self):
@@ -921,5 +925,9 @@ class TestStatsTableQSS:
         qss = build_app_stylesheet("Dark")
         assert "QTableView#dataTable QHeaderView::section {"
         assert 'font-size: 11px; color: palette(text); font-weight: 600;' in qss
-        assert "QLabel#stats_rail_count {" in qss
+        assert (
+            "QLabel#stats_rail_count { color: palette(text);"
+            " background-color: palette(button); border: 1px solid palette(mid);"
+            " border-radius: 8px; }" in qss
+        )
         assert "QWidget#stats_rail QToolButton { background: transparent;" in qss

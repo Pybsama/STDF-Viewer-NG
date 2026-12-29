@@ -215,7 +215,7 @@ APP_QSS = (
     # table's viewport — button-colour backing so rows scroll under it
     "QWidget#stats_rail { background-color: palette(button);"
     " border: 1px solid palette(mid); border-radius: 8px; }"
-    "QLabel#stats_rail_count { color: palette(mid);"
+    "QLabel#stats_rail_count { color: palette(text);"
     " background-color: palette(button); border: 1px solid palette(mid);"
     " border-radius: 8px; }"
     "QWidget#stats_rail QToolButton { background: transparent;"
