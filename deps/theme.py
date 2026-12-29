@@ -452,9 +452,19 @@ def style_chart_tabs(window) -> None:
         scroll = entry.get("scroll") if isinstance(entry, dict) else None
         if scroll is None:
             continue
+        # fork(falbany) issue #71: the mockup's chart panel — rounded 8px
+        # corners over a palette(window) surface with a palette(mid)
+        # hairline. Qt paints a QAbstractScrollArea's own QSS background
+        # as a SQUARE viewport palette fill (it would square off the
+        # corners), so the frame carries border+radius only and the
+        # VIEWPORT (a plain widget — QSS clips its background to its own
+        # radius) paints the surface. Charts and the empty state sit
+        # inset by the layout margins.
         scroll.setStyleSheet(
-            "QScrollArea { background: palette(window); }"
-            " QScrollArea > QWidget > QWidget { background: palette(window); }"
+            "QScrollArea { background: transparent;"
+            " border: 1px solid palette(mid); border-radius: 8px; }"
+            " QScrollArea > QWidget { background: palette(window);"
+            " border-radius: 7px; }"
         )
 
 

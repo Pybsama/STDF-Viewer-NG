@@ -240,8 +240,20 @@ from deps.ui.chart_empty_state import ChartEmptyState  # noqa: E402  (after env 
 class TestChartTabPageTheme:
     def test_chart_tab_page_is_dark_in_dark_mode(self, qapp):
         """style_chart_tabs replaces the form's white pin with
-        palette(window); under the dark palette the page grabs dark."""
-        from deps.theme import apply_theme, style_chart_tabs
+        palette(window); under the dark theme the page grabs dark.
+
+        The probe uses apply_theme (a bare app setPalette does not
+        re-polish stylesheet caches) and then restores the EXACT previous
+        palette object AND stylesheet string, flushing the re-polish —
+        leaving the shared qapp byte-identical for later palette-
+        sensitive tests (test_stats_toolbar swaps palettes and assumes
+        an untouched app).
+        """
+        from deps.theme import (
+            _refresh_stylesheet_widgets,
+            apply_theme,
+            style_chart_tabs,
+        )
         from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
         win = QtWidgets.QMainWindow()
@@ -252,17 +264,23 @@ class TestChartTabPageTheme:
             "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
         }
         style_chart_tabs(win)
+        previousPalette = qapp.palette()
+        previousQss = qapp.styleSheet()
+        apply_theme(qapp, "Dark")
         try:
-            apply_theme(qapp, "Dark")
             win.resize(300, 200)
             win.show()
             qapp.processEvents()
-            c = ui.scrollArea_trend.grab().toImage().pixelColor(3, 3)
+            # (20,20) sits inside the 8px rounded corner + 1px hairline,
+            # so this probes the themed surface, not the clipped corner
+            c = ui.scrollArea_trend.grab().toImage().pixelColor(20, 20)
             rgb = (c.red(), c.green(), c.blue())
             assert rgb != (255, 255, 255), "chart tab page still white in dark mode"
             assert sum(rgb) < 200, f"chart tab page not dark: {rgb}"
         finally:
-            apply_theme(qapp, "Light")
+            qapp.setPalette(previousPalette)
+            qapp.setStyleSheet(previousQss)
+            _refresh_stylesheet_widgets(qapp)
             win.close()
             win.deleteLater()
 
@@ -284,3 +302,70 @@ class TestChartTabPageTheme:
         assert "white" not in ui.scrollArea_trend.styleSheet()
         assert "palette(window)" in ui.scrollArea_trend.styleSheet()
         win.deleteLater()
+
+
+# ---------------------------------------------------------------------------
+# Live-use fix #5 (user request): the charts area gets the mockup's rounded
+# corners — QScrollArea border-radius + palette(mid) hairline, contents
+# transparent so the rounded surface is what shows
+# ---------------------------------------------------------------------------
+
+
+class TestChartAreaRounded:
+    def test_scroll_area_rounded_and_bordered(self, qapp):
+        """The runtime replacement carries the mockup's panel chrome:
+        8px radius + palette(mid) hairline; contents stay transparent so
+        the rounded surface shows through."""
+        from deps.theme import style_chart_tabs
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        win.ui = ui
+        win.tab_dict = {
+            "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
+        }
+        style_chart_tabs(win)
+        qss = ui.scrollArea_trend.styleSheet()
+        assert "border-radius" in qss
+        assert "palette(mid)" in qss
+        assert "background: transparent" in qss  # contents, not painted white
+
+    def test_corner_is_clipped_and_surface_is_theme(self, qapp):
+        """Geometry proof: the (2,2) corner pixel is transparent (clipped by
+        the radius) while an inset surface pixel is the dark theme color."""
+        from deps.theme import (
+            _refresh_stylesheet_widgets,
+            apply_theme,
+            style_chart_tabs,
+        )
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        win.ui = ui
+        win.tab_dict = {
+            "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
+        }
+        style_chart_tabs(win)
+        previousPalette = qapp.palette()
+        previousQss = qapp.styleSheet()
+        apply_theme(qapp, "Dark")
+        try:
+            win.resize(300, 200)
+            win.show()
+            qapp.processEvents()
+            img = ui.scrollArea_trend.grab().toImage()
+            corner = img.pixelColor(2, 2)
+            surface = img.pixelColor(20, 20)
+            assert corner.alpha() < 128, f"corner not clipped by the radius: alpha {corner.alpha()}"
+            surface_rgb = (surface.red(), surface.green(), surface.blue())
+            assert sum(surface_rgb) < 200, f"surface not dark: {surface_rgb}"
+        finally:
+            qapp.setPalette(previousPalette)
+            qapp.setStyleSheet(previousQss)
+            _refresh_stylesheet_widgets(qapp)
+            win.close()
+            win.deleteLater()
