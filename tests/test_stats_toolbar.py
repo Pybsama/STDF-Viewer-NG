@@ -473,6 +473,7 @@ def test_rail_is_a_layout_column_left_of_the_table(qapp):
     layout = container.layout()
     assert layout.itemAt(0).widget() is rail
     assert layout.itemAt(1).widget() is table
+    assert layout.spacing() == 4  # gap between rail and data table
 
 
 def test_rail_badge_counts_and_buttons_exist(qapp):

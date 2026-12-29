@@ -23,7 +23,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt5 import QtGui, QtWidgets
 
 from deps.SharedSrc import SettingParams
-
 from deps.theme import (
     ACCENT,
     DARK_BASE,
@@ -557,9 +556,9 @@ class TestApplySettingsThemeHook:
 
 class TestChartsStayLight:
     def test_pyqtgraph_background_stays_white_after_dark_apply(self, qapp):
-        import deps.ChartWidgets  # noqa: F401 — sets the global pg options on import
-
         import pyqtgraph as pg
+
+        import deps.ChartWidgets  # noqa: F401 — sets the global pg options on import
 
         apply_theme(qapp, "Dark")
         assert pg.getConfigOption("background") == "w"
@@ -659,7 +658,6 @@ class TestRuntimeThemeSwitch:
         assert ui.centralwidget.palette().color(QtGui.QPalette.Window).name() == "#f3f5f9"
 
     def test_main_window_applies_modern_scrollbars_and_row_height(self, qapp):
-        from deps.theme import style_main_window
 
         win = QtWidgets.QMainWindow()
         win.setStyleSheet("QListView::item { height: 20px; }")
@@ -900,7 +898,10 @@ class TestStatsTableQSS:
         assert "QGroupBox#groupBox_stats { border: none;" in qss
         assert "QTableView#dataTable { border: none;" not in qss
         assert "QTableView#dataTable QHeaderView::section {" in qss
-        assert "QWidget#stats_rail { background-color: palette(button);" in qss
+        assert (
+            "QWidget#stats_rail { background-color: palette(button);"
+            " border: 1px solid palette(mid); border-radius: 8px; }" in qss
+        )
         assert "QLabel#stats_rail_count {" in qss
         assert "QWidget#stats_rail QToolButton {" in qss
 

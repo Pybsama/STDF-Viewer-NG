@@ -214,7 +214,7 @@ APP_QSS = (
     # issue #70 (E ruling): the controls live in a vertical rail INSIDE the
     # table's viewport — button-colour backing so rows scroll under it
     "QWidget#stats_rail { background-color: palette(button);"
-    " border-right: 1px solid palette(mid); }"
+    " border: 1px solid palette(mid); border-radius: 8px; }"
     "QLabel#stats_rail_count { color: palette(mid);"
     " background-color: palette(button); border: 1px solid palette(mid);"
     " border-radius: 8px; }"

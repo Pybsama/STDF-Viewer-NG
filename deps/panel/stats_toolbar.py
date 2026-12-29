@@ -260,7 +260,7 @@ class StatsToolbarController(QtCore.QObject):
         self.sidebar_container = container
         embed = QtWidgets.QHBoxLayout(container)
         embed.setContentsMargins(0, 0, 0, 0)
-        embed.setSpacing(0)
+        embed.setSpacing(4)  # gap between the rail and the data table
         embed.addWidget(self.rail)
         embed.addWidget(tableView)
         if old_layout is not None:
