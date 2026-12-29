@@ -99,12 +99,36 @@ via `selTests` — which decides the message.
 
 ## Part 3 — persistent status bar
 
-Two runtime-built widgets (the generated form
+**Geometry ruling (builder-check round 1, resolved 2026-12-29 — author's
+call).** Qt 5.15's `QStatusBar` right-clusters every permanent widget and
+draws the transient message only in the strip left of the first permanent
+widget — the mockup's `[left zone] [transient] [right zone]` order is not
+achievable with plain `insertPermanentWidget`. Chosen design, preserving the
+approved mockup:
+
+- `P7StatusBar(QStatusBar)` installed via `setStatusBar` after `setupUi`
+  (runtime composition; the generated form stays untouched). Its **only**
+  override is `showMessage(text, timeout)` / `clearMessage()`: route the
+  text into a dedicated middle label and replicate the native timeout
+  semantics (0 = sticky, else `QTimer.singleShot`). Every existing caller
+  (`updateStatus`, `updateLoadStatus`, `pollIndexStatus`, anything else on
+  `statusBar()`) keeps working with zero call-site changes; loader.py needs
+  no message-path edits.
+- One full-width composite permanent widget (permanent index 0, expanding
+  size policy) hosting, left to right: the left zone, an elastic gap holding
+  the transient label, and the right zone. The form's `loaderProgress` and
+  `stopLoadButton` stay as ordinary permanent widgets to its right, so the
+  strip reads `[composite … chip][stop]`. Because the composite starts at
+  x=0, the native message rect is empty — no double-drawn text.
+- Timeout/behaviour parity (transient appears, times out, disappears; sticky
+  when duration 0) is covered by an offscreen test against `P7StatusBar`.
+
+The composite widget and the two runtime-built zones (the generated form
 `deps/ui/forms/stdfViewer_MainWindows.py` stays untouched per fork
 convention; build these in the window setup code and insert them into the
 existing `statusbar`):
 
-**Left zone** — `insertPermanentWidget(0, leftZone)`:
+**Left zone**:
 
 - Load-state dot, 9px circle: gray `#7C8797` (no database) / amber `#FFA04D`
   (loading, subtle glow) / green `#3FB950` (ready, subtle glow).
@@ -116,10 +140,8 @@ existing `statusbar`):
 - Refresh where `updateFileHeader` already runs and at load start/end
   (`onLoadState` transitions).
 
-**Right zone** — inserted so the visual order is
-`[left zone] [transient area] [right zone] [loaderProgress] [stopLoadButton]`
-(the form already added `loaderProgress` + `stopLoadButton` as permanent;
-insert the right zone at permanent index 1):
+**Right zone** (inside the composite, so the visual order is
+`[left zone] [transient label] [right zone] [loaderProgress] [stopLoadButton]`):
 
 - Selection pill: `Selected: 1136 · sim3_ref` (test number + file/test-name
   scope, elided when long); `Selected: N tests` when several; `No selection`
@@ -146,16 +168,35 @@ this issue. Tab gating was already there. **No new gating logic.** Pin it:
 
 - Regression test: during a simulated load, the six actions are disabled,
   `stopLoadButton` enabled; on completion/failure all re-enable.
+  **Test-fidelity ruling (builder-check round 1, author's call):** the test
+  applies the *real generated form* — `Ui_MainWindow.setupUi(bare_window)`
+  offscreen — and binds the real `onLoadState` onto a small holder that
+  stubs only window state (`_cancelChartBuild`, flags), the suite's first
+  use of the actual form. This catches form-level renames that the
+  fake-`ui` `SimpleNamespace` pattern cannot. No full `MyWindow` fixture is
+  in scope (its `__init__` pulls fonts, workspace docks and
+  `restorePreviousSession()` side effects — a separate effort if ever
+  wanted).
 
 **The chip** — restyle the existing `loaderProgress` (250px bare
 `QProgressBar`, currently format `%.2f%%`) into a chip:
 
-- Rounded pill (radius ~12, `Button` background, `Mid` border) wrapping a
-  bold-ish label + a slim progress track (accent `ACCENT` fill on
-  `Dark`-token track) + percentage. Implemented as one container widget that
-  owns the existing `loaderProgress` behaviour (value 0–10000, hidden when
-  idle, shown by `onLoaderProgress`), so `_updateChartBuildProgress`
-  ([deps/panel/charts_tabs.py:86]) keeps working unchanged.
+- **Ownership seam ruling (builder-check round 1, author's call):** the chip
+  lives in `deps/ui` (CI-linted) as a container that *rebinds*
+  `self.ui.loaderProgress` at window setup — it keeps the attribute name and
+  implements the existing protocol (`setValue` 0–10000, `show`/`hide`,
+  `setFormat` accepted as a no-op) so all six current call sites
+  (`loader.py` 146/204–206/278–279, `charts_tabs.py` 60/81/89–90/146)
+  keep working untouched. Phase labels go through one explicit
+  `set_phase(label)` API: `loader.py` sets `Loading N files…` / the single
+  file basename at load start; `charts_tabs._startChartBuild` sets
+  `Building charts…`. That is a small addition to both mixins — the earlier
+  "keeps `_updateChartBuildProgress` unchanged" wording is hereby relaxed to
+  "unchanged except one `set_phase` call".
+
+- Rounded pill (radius ~12, `Button` background, `Mid` border) wrapping the
+  phase label + a slim progress track (accent `ACCENT` fill on `Dark`-token
+  track) + percentage.
 - Label per phase:
   - parse: `Loading 3 files… 64%` (count from the load batch size) or
     `Loading sim3.stdf… 64%` for a single file (basename only);
@@ -177,12 +218,17 @@ this issue. Tab gating was already there. **No new gating logic.** Pin it:
 
 ## What's left to the builder
 
-- Exact permanent-widget index arithmetic and status-bar layout probes.
+- Exact permanent-widget index arithmetic and status-bar layout probes
+  (within the composite ruling above).
 - Pill/chip sizing, eliding rules, and font choices within the approved look.
 - Correlate no-B copy variant (optional refinement).
-- Test decomposition and fixtures using the existing offscreen patterns.
+- Test decomposition beyond the form-real gating test ruled above (the
+  `P7StatusBar` timeout-parity test, empty-state message-selection tests,
+  chip label tests — all offscreen).
 - The `ChartEmptyState` painter specifics (stroke widths, dot radii) within
   the approved proportions.
+- Counting "charts added to the layout" vs `_chartBuildBuilt` at
+  `_finishChartBuild`; render-time display for Stop-cancelled batches.
 
 ## Acceptance criteria (from issue #71, minus item 2)
 
