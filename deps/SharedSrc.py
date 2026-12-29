@@ -1163,6 +1163,9 @@ def pyqtGraphPlot2Bytes(chart) -> io.BytesIO:
                 rect = QtCore.QRectF(0, 0, w, h)
                 chart.setRange(rect, padding=0, disableAutoPixel=False)
                 scene.setSceneRect(rect)
+        # fork(falbany) issue #71, user ruling 2026-12-29: the canvas stays
+        # opaque white (no transparent-canvas round-trip needed) — exports
+        # are white-backed by the brush itself.
         exp = ImageExporter(scene)
         img: QtGui.QImage = exp.export(toBytes=True)
         # use bytearray to store data

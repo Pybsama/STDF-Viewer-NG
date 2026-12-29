@@ -394,6 +394,12 @@ def test_finish_build_refreshes_stats(main_window_module, corr_host):
     host._chartBuildQueue = ["leftover"]
     host._chartBuildCtx = {"tabType": mod.tab.Correlate}
     host._chartBuildGen = 0
+    # issue #71: _finishChartBuild also reads the batch layout (None here
+    # → the empty-state check short-circuits, exactly the hand-rolled state)
+    host._chartBuildLayout = None
+    # issue #71: the zone guard resolves through the mixin helper — no
+    # zone on this hand-rolled host, matching test_stop's stub idiom
+    host._statusZone = lambda: None
     mod.MyWindow._finishChartBuild(host)
     assert calls == ["stats"]
     # a Trend batch must not touch the correlation stats
@@ -618,6 +624,16 @@ def test_zero_a_publishes_empty_stats(main_window_module, corr_host):
     # batch, so the cleared table must still be published
     host._correlationStatsRows = []
     empty_ctx = {"tabType": mod.tab.Correlate, "_corrB": (7, 0, "Freq_Core"), "_corrBCache": {}}
+    # issue #71: the zero-work path also inserts the empty chart state —
+    # bind the real methods so the insertion runs against the real form
+    # layout (the host is not shown; a ChartEmptyState landing there is
+    # harmless to this test's stats assertion)
+    import types
+
+    host._emptyStateMessage = types.MethodType(mod.MyWindow._emptyStateMessage, host)
+    host._insertEmptyStateIfNeeded = types.MethodType(
+        mod.MyWindow._insertEmptyStateIfNeeded, host
+    )
     mod.MyWindow._startChartBuild(host, host.ui.verticalLayout_trend, [], empty_ctx)
     assert calls == ["stats"]
 

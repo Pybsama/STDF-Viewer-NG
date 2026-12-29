@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **States & feedback** (issue #71): the app now tells you where it stands. An
+  empty chart tab stops being a glare-white field and shows a themed empty state
+  — a ghost trend glyph, "Select a test to plot" with the real Filters-panel
+  shortcut (`Ctrl+Shift+F`), or "No data for this selection" when a selection
+  comes back empty — in both themes. The status bar gained permanent context that
+  transient messages no longer blank out: a load-state dot (gray no database /
+  amber loading / green ready) with `N files loaded · M tests · K sites` on the
+  left, the current selection (`Selected: 1136 · sim3_ref`) and the last chart
+  build's render time on the right, and transient messages in between. During a
+  load, the bare percentage strip became a labelled progress chip — `Loading
+  3 files… 64%` while parsing, `Building charts… 7/12` while rendering — with
+  Stop still prominent; the existing mid-parse gating of Open/Merge/Export/Fail
+  Marker/session actions is now pinned by a regression test against the real
+  generated form. (Focus-visible keyboard rings, the issue's fourth item, are
+  deferred to the PyQt5 → PySide6 migration.)
 - **Test Statistics table refresh** (issue #70): the numbers-first table now reads
   like one. A new **Cp** column (issue #70 follow-up) sits beside Cpk with the same
   threshold-aware chip treatment — every Cp/Cpk value renders as a tinted pill that
