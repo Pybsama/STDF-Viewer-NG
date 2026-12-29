@@ -460,17 +460,15 @@ def style_chart_tabs(window) -> None:
         # widget — QSS clips its background to its own radius) carries the
         # single 1px hairline + surface; a border on both layers read as
         # one bold doubled line (live-use fix 2026-12-29). Scrollbars opt
-        # out (app QSS styles the handle). The chart views' own viewports
-        # become the white rounded CARD: pyqtgraph's canvas brush is
-        # transparent (see GraphicViewWithMenu), so rendered charts keep
-        # the rounded corners instead of squaring them off.
+        # out (app QSS styles the handle). Charts keep their own opaque
+        # white canvases (user ruling 2026-12-29: white as before — square
+        # canvas corners are white-on-white inside the panel; issue #51
+        # covers making the canvases theme-aware).
         scroll.setStyleSheet(
             "QScrollArea { background: transparent; border: none; }"
             " QScrollArea > QWidget { background: palette(window);"
             " border: 1px solid palette(mid); border-radius: 7px; }"
             " QScrollArea > QScrollBar { background: transparent; border: none; }"
-            " QScrollArea GraphicViewWithMenu > QWidget { background: white;"
-            " border-radius: 7px; }"
         )
 
 

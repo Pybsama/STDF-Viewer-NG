@@ -290,12 +290,12 @@ class GraphicViewWithMenu(pg.GraphicsView):
         self._inFit = False
         self.plotlayout = None
         super().__init__()
-        # fork(falbany) issue #71: the pyqtgraph canvas brush paints opaque
-        # white across the chart panel's rounded corners (a canvas fill
-        # ignores QSS radius clips); transparent lets the viewport's rounded
-        # card surface (style_chart_tabs) show instead. Exports render the
-        # SCENE, so report/Excel PNGs just composite on their white sheets.
-        self.setBackground("transparent")
+        # fork(falbany) issue #71, user ruling 2026-12-29: the canvas stays
+        # OPAQUE WHITE (pg config 'w') as before — a transparent-canvas
+        # variant was tried for rounded chart cards and rolled back. The
+        # canvas therefore paints square white corners inside the rounded
+        # chart panel; white-on-white keeps them invisible, and exports
+        # inherit the same opaque white with no flip needed.
         self.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.MinimumExpanding,
             QtWidgets.QSizePolicy.Policy.MinimumExpanding,

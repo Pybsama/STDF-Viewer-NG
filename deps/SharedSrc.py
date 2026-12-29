@@ -1163,21 +1163,11 @@ def pyqtGraphPlot2Bytes(chart) -> io.BytesIO:
                 rect = QtCore.QRectF(0, 0, w, h)
                 chart.setRange(rect, padding=0, disableAutoPixel=False)
                 scene.setSceneRect(rect)
-        # fork(falbany) issue #71: on-screen charts draw a transparent
-        # canvas so the rounded card surface (style_chart_tabs) shows
-        # through (GraphicViewWithMenu); exports keep their white backing
-        # — saved PNGs stay opaque white regardless of the viewer's own
-        # background. Flip → export → restore (pyqtgraph's setBackground
-        # stores no attribute, so detect via the brush's alpha).
-        canvasWasTransparent = chart.backgroundBrush().color().alpha() == 0
-        if canvasWasTransparent:
-            chart.setBackground("w")
-        try:
-            exp = ImageExporter(scene)
-            img: QtGui.QImage = exp.export(toBytes=True)
-        finally:
-            if canvasWasTransparent:
-                chart.setBackground("transparent")
+        # fork(falbany) issue #71, user ruling 2026-12-29: the canvas stays
+        # opaque white (no transparent-canvas round-trip needed) — exports
+        # are white-backed by the brush itself.
+        exp = ImageExporter(scene)
+        img: QtGui.QImage = exp.export(toBytes=True)
         # use bytearray to store data
         ba = QtCore.QByteArray()
         buf = QtCore.QBuffer(ba)

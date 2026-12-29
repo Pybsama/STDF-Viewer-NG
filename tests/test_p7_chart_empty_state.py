@@ -386,7 +386,9 @@ class TestChartAreaRounded:
 class TestSingleHairlineAndChartCards:
     def test_frame_borderless_single_viewport_hairline(self, qapp):
         """The frame carries no border; exactly one 1px hairline lives on
-        the viewport — thin like every other border in the app."""
+        the viewport — thin like every other border in the app. Charts
+        keep their own opaque white canvases (user ruling: white as
+        before), so no chart-card rule exists."""
         from deps.theme import style_chart_tabs
         from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
@@ -402,29 +404,14 @@ class TestSingleHairlineAndChartCards:
         assert "border: none" in qss  # frame borderless
         assert qss.count("border: 1px solid palette(mid)") == 1  # one hairline
 
-    def test_chart_views_get_the_card_rule(self, qapp):
-        """The stylesheet rounds the chart viewports (white card, 7px) so
-        rendered charts keep the panel's rounded corners."""
-        from deps.theme import style_chart_tabs
-        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
-
-        win = QtWidgets.QMainWindow()
-        ui = Ui_MainWindow()
-        ui.setupUi(win)
-        win.ui = ui
-        win.tab_dict = {
-            "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
-        }
-        style_chart_tabs(win)
-        qss = ui.scrollArea_trend.styleSheet()
-        assert "QScrollArea GraphicViewWithMenu > QWidget" in qss
-        assert "background: white" in qss
-
-    def test_chart_canvas_brush_is_transparent(self, qapp):
-        """pyqtgraph's own canvas brush must not paint — it fills square
-        corners over the rounded panel."""
+    def test_chart_canvas_stays_opaque_white(self, qapp):
+        """User ruling 2026-12-29: the pyqtgraph canvas stays WHITE as
+        before — no transparent-canvas tricks; exports inherit the same
+        opaque white."""
         from deps.ChartWidgets import TrendChart
 
         c = TrendChart()
-        assert c.backgroundBrush().color().alpha() == 0
+        color = c.backgroundBrush().color()
+        assert color.alpha() == 255
+        assert (color.red(), color.green(), color.blue()) == (255, 255, 255)
         c.deleteLater()
