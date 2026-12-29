@@ -19,6 +19,7 @@ entry point** (pylint's `min-public-methods=1` admits exactly this shape):
 | `file_info.py` | `writeFileInfo()` |
 | `gdr_dtr.py` | `writeGDR_DTR()` |
 | `histogram.py` | `writeHistogram(testTuple, head, site)` |
+| `test_correlation.py` | `writeTestCorrelationMap()` — the Test Correlation Map sheet (2026-11-19 ruling): one N×N co-failure matrix per temperature partition, computed from the DUT-block context's flag mirrors |
 | `test_statistics.py` | `writeStatistic()` — the die-part matrix under its 2026-11-23 takeover name (was `test_summary.py`'s `writeTest_Summary`), plus `_prepare_dut_context()` (generator-level, shared context) |
 | `trend_chart.py` | `writeTrendPlot(testTuple, head, site)` |
 | `wafer_map.py` | `writeWaferMap()` |
