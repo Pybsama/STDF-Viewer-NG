@@ -188,10 +188,9 @@ class StatsToolbarController(QtCore.QObject):
         self.badge_label = QtWidgets.QLabel(self.rail)
         self.badge_label.setObjectName("stats_rail_count")
         self.badge_label.setAlignment(
-            QtCore.Qt.AlignmentFlag.AlignRight  # pylint: disable=no-member
+            QtCore.Qt.AlignmentFlag.AlignHCenter  # pylint: disable=no-member
             | QtCore.Qt.AlignmentFlag.AlignVCenter  # pylint: disable=no-member
         )  # pylint: disable=no-member
-        self.badge_label.setMinimumWidth(22)
         rail_layout.addWidget(self.badge_label)
         self.copy_btn = QtWidgets.QToolButton(self.rail)
         self.copy_btn.setObjectName("stats_copy_btn")
@@ -343,11 +342,21 @@ class StatsToolbarController(QtCore.QObject):
 
     # -- labels ------------------------------------------------------------
     def setRowCount(self, n: int):
-        """Show the row count in the rail badge (bare number — the rail is
-        30 px wide; the tooltip carries "N rows")."""
+        """Show the row count in the rail badge (bare number, centred —
+        the rail is 30 px wide; the tooltip carries "N rows"). The badge
+        font scales down for wide counts so the value never clips."""
         self._count = n
         self.badge_label.setText(str(n))
+        self._fit_badge_font()
         self.badge_label.setToolTip(_tr("%d rows") % n)
+
+    def _fit_badge_font(self):
+        """Shrink the badge font for wide counts: 3 digits fit at the base
+        size inside the 30px rail; 4-5 digits scale down."""
+        font = self.badge_label.font()
+        digits = max(len(self.badge_label.text()), 1)
+        font.setPixelSize(11 if digits <= 3 else max(7, int(20 / digits)))
+        self.badge_label.setFont(font)
 
     # -- copy / export -----------------------------------------------------
     def copySelection(self):
@@ -514,4 +523,5 @@ class StatsToolbarController(QtCore.QObject):
         self.density_btn.setAccessibleName(_tr("Toggle density"))
         if self._count >= 0:
             self.badge_label.setText(str(self._count))
+            self._fit_badge_font()
             self.badge_label.setToolTip(_tr("%d rows") % self._count)

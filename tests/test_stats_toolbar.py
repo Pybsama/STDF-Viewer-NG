@@ -482,8 +482,13 @@ def test_rail_badge_counts_and_buttons_exist(qapp):
     ctl, _table = _controller(qapp)
     ctl.setRowCount(7)
     assert ctl.badge_label.text() == "7"
-    # right-aligned so a 3-digit count reads cleanly in the pill
-    assert ctl.badge_label.alignment() & QtCore.Qt.AlignmentFlag.AlignRight
+    # centered on the pill (user ruling supersedes right-alignment)
+    assert ctl.badge_label.alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter
+    # the font scales down for wide counts so the value never clips
+    ctl.setRowCount(123456)
+    assert ctl.badge_label.font().pixelSize() <= 8
+    ctl.setRowCount(3)
+    assert ctl.badge_label.font().pixelSize() >= 10
     for attr in ("copy_btn", "export_btn", "columns_btn", "density_btn"):
         btn = getattr(ctl, attr)
         assert btn.parentWidget() is ctl.rail
