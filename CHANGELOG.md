@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Trend and histogram charts now skip files with no usable readings for the
+  selected test so that other files still plot correctly (#31).
 - Fail markers now use the same test flags as the Test Statistics failure count
   when filtering DUTs or when a test summary is missing its failure count. A
   timeout alone no longer marks a test as failed (#29).
