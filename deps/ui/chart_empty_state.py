@@ -29,6 +29,7 @@ Design intent (spec: docs/superpowers/specs/
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from deps.theme import ACCENT
+from deps.ui.status_zone import MutedLabel
 
 # Ghost-glyph geometry, in widget-local pixels, designed around a ~64x36
 # polyline centered above the labels (approved mockup proportions).
@@ -58,7 +59,9 @@ class ChartEmptyState(QtWidgets.QWidget):
         # spacer reserves its vertical budget inside the centered block
         layout.addSpacing(_GLYPH_HEIGHT + 10)
         self._titleLabel = QtWidgets.QLabel(self)
-        self._hintLabel = QtWidgets.QLabel(self)
+        # MutedLabel paints in the palette's PlaceholderText tone — Qt 5.15
+        # QSS has no placeholder role (see status_zone.MutedLabel)
+        self._hintLabel = MutedLabel(self)
         # Qt5 enum names; astroid cannot introspect them (repo gotcha)
         layout.addWidget(
             self._titleLabel,
@@ -121,7 +124,6 @@ class ChartEmptyState(QtWidgets.QWidget):
         hintFont = self._hintLabel.font()
         hintFont.setPixelSize(13)
         self._hintLabel.setFont(hintFont)
-        self._hintLabel.setStyleSheet("color: palette(placeholder-light);")
 
     def paintEvent(self, event) -> None:  # pylint: disable=missing-function-docstring,unused-argument
         """Draw the ghost trend polyline centered above the labels.

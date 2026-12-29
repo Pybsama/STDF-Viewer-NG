@@ -31,7 +31,7 @@ call-site changes. All colors resolve from the palette (or the brand
 ``ACCENT``) at use time — no literal theme branches.
 """
 
-from PyQt5 import QtGui, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
 from deps.theme import ACCENT
 
@@ -45,6 +45,9 @@ _CHIP_RADIUS = 12
 DOT_IDLE = "#7C8797"
 DOT_LOADING = "#FFA04D"
 DOT_READY = "#3FB950"
+
+# the selection pill's character budget before format_selection elides
+_SELECTION_MAX_CHARS = 60
 
 
 class LoadChip(QtWidgets.QWidget):
@@ -148,3 +151,269 @@ class LoadChip(QtWidgets.QWidget):
     def percent_label_text(self) -> str:
         """Test accessor: current percent copy."""
         return self._percentLabel.text()
+
+
+class MutedLabel(QtWidgets.QLabel):
+    """A QLabel that renders its text in the palette's PlaceholderText tone.
+
+    Why a subclass instead of ``color: palette(...)`` QSS: Qt 5.15's
+    stylesheet engine has NO placeholder palette role (same gap as the
+    tool-tip-base trap in theme.py's TOOLTIP_QSS_TEMPLATE comment — the
+    rule silently resolves to palette(window)). Resolving the color in
+    ``paintEvent`` from ``self.palette()`` keeps it palette-driven AND
+    live-theme-safe: ``QApplication.setPalette`` propagates to widgets
+    without their own palette snapshot, so every re-paint re-resolves.
+    """
+
+    def paintEvent(self, event) -> None:  # pylint: disable=missing-function-docstring,unused-argument
+        painter = QtGui.QPainter(self)
+        try:
+            painter.setPen(self.palette().color(QtGui.QPalette.PlaceholderText))
+            painter.drawText(
+                self.rect(),
+                int(self.alignment() | QtCore.Qt.TextFlag.TextSingleLine),  # pylint: disable=no-member
+                self.text(),
+            )
+        finally:
+            painter.end()
+
+
+def format_selection(tests: list, is_wafer: bool):
+    """The selection pill's copy from a selected-test list (spec Part 3).
+
+    ``tests`` holds the (test_num, pmr, name) tuples getSelectedTests
+    returns (wafer tuples are (index, fid, name) — the name is the
+    identity there). Zero tests → ``None`` (the pill shows "No
+    selection"); one → "Selected: <num> · <name>"; several → a count.
+    Long names middle-elide so a 60-char test name cannot blow the
+    status bar's height (review-focus risk 4); the composed string is
+    capped at ~60 characters regardless of the name.
+    """
+    if not tests:
+        return None
+    if len(tests) == 1:
+        num, _pmr, name = tests[0]
+        if is_wafer:
+            return f"Selected: {name}"
+        composed = f"Selected: {num} · {name}"
+        if len(composed) > _SELECTION_MAX_CHARS:
+            # char-based middle elide: the function is font-free (the
+            # widget's pixel-level elide remains as the display safety net)
+            budget = _SELECTION_MAX_CHARS - len(f"Selected: {num} · ")
+            half = max(budget - 1, 1) // 2
+            name = f"{name[:half]}…{name[-half:]}"
+            composed = f"Selected: {num} · {name}"
+        return composed
+    return f"Selected: {len(tests)} tests"
+
+
+class StatusContextZone(QtWidgets.QWidget):
+    """The permanent status-bar context, laid out [left][transient][right].
+
+    Why this exists: native QStatusBar right-clusters permanent widgets
+    and paints transient text only in the strip left of the first one,
+    so a "permanent left zone" is impossible without a composite. This
+    widget IS the composite — installed as permanent index 0 by
+    ``install_status_feedback``, it spans the bar and hosts the three
+    zones the approved mockup shows, with the transient message in the
+    elastic middle gap instead of the native message rect.
+
+    Every setter re-resolves its colors from the palette; the dot uses
+    fixed semantic tones (DOT_IDLE/LOADING/READY) that must read the
+    same in both themes.
+    """
+
+    # the selection pill elides past this many characters
+    SELECTION_ELIDE_LIMIT = 40
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred
+        )
+        self._state = "idle"
+        self._renderSeconds = None
+
+        # -- left zone: dot + counts ------------------------------------
+        # the dot is a "●" QLabel with a drop-shadow halo (Qt 5.15 QSS has
+        # no text-shadow — the effect is the supported route to the
+        # mockup's soft glow)
+        self._dot = QtWidgets.QLabel(self)
+        self._dot.setFixedSize(16, 16)
+        self._dotGlow = QtWidgets.QGraphicsDropShadowEffect(self)
+        self._dotGlow.setBlurRadius(6)
+        self._dotGlow.setOffset(0, 0)
+        self._dot.setGraphicsEffect(self._dotGlow)
+
+        self._countsLabel = QtWidgets.QLabel(self)
+        countsFont = self._countsLabel.font()
+        countsFont.setPixelSize(12)
+        self._countsLabel.setFont(countsFont)
+
+        left = QtWidgets.QHBoxLayout()
+        left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(8)
+        left.addWidget(self._dot)
+        left.addWidget(self._countsLabel)
+
+        # -- middle zone: transient label --------------------------------
+        self._transientLabel = MutedLabel(self)
+        transientFont = self._transientLabel.font()
+        transientFont.setPixelSize(12)
+        transientFont.setItalic(True)
+        self._transientLabel.setFont(transientFont)
+
+        # one-shot timer replicating showMessage's timeout semantics
+        self._transientTimer = QtCore.QTimer(self)
+        self._transientTimer.setSingleShot(True)
+        self._transientTimer.timeout.connect(self._onTransientTimeout)
+
+        # -- right zone: selection pill + render time --------------------
+        self._selectionLabel = QtWidgets.QLabel(self)
+        self._selectionLabel.setStyleSheet(
+            "StatusContextZone QLabel { background-color: palette(button);"
+            " border: 1px solid palette(mid); border-radius: 10px;"
+            " padding: 1px 10px; }"
+        )
+        selectionFont = self._selectionLabel.font()
+        selectionFont.setPixelSize(11)
+        self._selectionLabel.setFont(selectionFont)
+
+        self._renderLabel = QtWidgets.QLabel(self)
+        renderFont = self._renderLabel.font()
+        renderFont.setPixelSize(11)
+        self._renderLabel.setFont(renderFont)
+
+        right = QtWidgets.QHBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(10)
+        right.addWidget(self._selectionLabel)
+        right.addWidget(self._renderLabel)
+
+        row = QtWidgets.QHBoxLayout(self)
+        row.setContentsMargins(6, 1, 6, 1)
+        row.setSpacing(10)
+        row.addLayout(left)
+        row.addStretch(1)
+        row.addWidget(self._transientLabel)
+        row.addStretch(1)
+        row.addLayout(right)
+
+        self._applyInitialState()
+
+    # -- left zone -------------------------------------------------------
+
+    def set_load_state(self, state: str) -> None:
+        """"idle" | "loading" | "ready" — the dot color and halo, plus the
+        no-database counts copy when going idle."""
+        self._state = state
+        color = {"idle": DOT_IDLE, "loading": DOT_LOADING, "ready": DOT_READY}.get(
+            state, DOT_IDLE
+        )
+        self._dot.setText("●")
+        self._dot.setStyleSheet(f"color: {color}; font-size: 13px;")
+        self._dotGlow.setColor(QtGui.QColor(color))
+        # the halo only reads as "something is happening" on the active
+        # states; idle stays a plain gray dot (approved mockup)
+        self._dotGlow.setEnabled(state != "idle")
+        if state == "idle":
+            self._countsLabel.setText(self.tr("No files loaded"))
+
+    def load_state(self) -> str:
+        """Test accessor: current state string."""
+        return self._state
+
+    def set_counts(self, files, tests, sites) -> None:
+        """"N files loaded · M tests · K sites"; any None → the idle copy.
+
+        Numbers carry thousands separators (1,234) — the mockup's copy
+        and the File Info header's convention.
+        """
+        if files is None:
+            self._countsLabel.setText(self.tr("No files loaded"))
+            return
+        text = self.tr("{0} files loaded · {1} tests · {2} sites").format(
+            f"{files:,}", f"{tests:,}", f"{sites:,}"
+        )
+        self._countsLabel.setText(text)
+
+    def counts_text(self) -> str:
+        """Test accessor: current counts copy."""
+        return self._countsLabel.text()
+
+    # -- middle zone -----------------------------------------------------
+
+    def show_transient(self, text: str, timeout_ms: int = 0) -> None:
+        """Route a transient message into the middle label.
+
+        Timeout semantics replicate the native ``showMessage``: 0 is
+        sticky; otherwise the message clears after ``timeout_ms``. A new
+        message stops any pending timer first — a sticky message after a
+        timed one must survive past the old deadline (the native
+        behavior the routing must preserve, review-focus risk 2).
+        """
+        self._transientTimer.stop()
+        self._transientLabel.setText(text)
+        if timeout_ms and timeout_ms > 0:
+            self._transientTimer.start(int(timeout_ms))
+
+    def clear_transient(self) -> None:
+        """Drop the message immediately (and any pending timeout)."""
+        self._transientTimer.stop()
+        self._transientLabel.setText("")
+
+    def _onTransientTimeout(self) -> None:
+        self._transientLabel.setText("")
+
+    def transient_text(self) -> str:
+        """Test accessor: current transient copy."""
+        return self._transientLabel.text()
+
+    # -- right zone ------------------------------------------------------
+
+    def set_selection(self, text) -> None:
+        """Pill text; ``None`` → "No selection". Long text elides."""
+        if text is None:
+            text = self.tr("No selection")
+        metrics = QtGui.QFontMetrics(self._selectionLabel.font())
+        if len(text) > self.SELECTION_ELIDE_LIMIT:
+            text = metrics.elidedText(
+                text,
+                QtCore.Qt.TextElideMode.ElideMiddle,  # pylint: disable=no-member
+                280,
+            )
+        self._selectionLabel.setText(text)
+
+    def selection_text(self) -> str:
+        """Test accessor: current pill copy."""
+        return self._selectionLabel.text()
+
+    def set_render(self, seconds) -> None:
+        """"Render 0.4 s" (one decimal); ``None`` hides the label.
+
+        The caller (charts_tabs) measures the whole batch; a
+        Stop-cancelled batch simply never calls this (review-focus
+        risk 3 — the previous render stays visible).
+        """
+        self._renderSeconds = seconds
+        if seconds is None:
+            self._renderLabel.setText("")
+            self._renderLabel.hide()
+        else:
+            self._renderLabel.setText(self.tr("Render {0:.1f} s").format(seconds))
+            self._renderLabel.show()
+
+    def render_text(self):
+        """Test accessor: current render copy, or None when hidden."""
+        if self._renderSeconds is None:
+            return None
+        return self._renderLabel.text()
+
+    # -- internals ---------------------------------------------------------
+
+    def _applyInitialState(self) -> None:
+        self.set_load_state("idle")
+        self.set_counts(None, None, None)
+        self.set_selection(None)
+        self.set_render(None)
+        self._transientLabel.setText("")
