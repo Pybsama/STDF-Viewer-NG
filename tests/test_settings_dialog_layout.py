@@ -162,3 +162,39 @@ def test_histogram_boxplot_controls(dialog):
     ui.showBoxp_histo.setChecked(True)
     assert ui.showBpOutlier_histo.isEnabled()
     assert ui.showBpOutlier_histo.isChecked()
+
+
+class TestWaferStatsPerDie:
+    """issue #70 follow-up: the Wafer Statistics counting-mode checkbox —
+    persisted default ON (per die, latest measurement) with a tooltip that
+    explains both modes."""
+
+    def test_checkbox_defaults_and_tooltip(self, dialog):
+        cb = dialog.settingsUI.waferStatsPerDieCheckBox
+        assert cb.isChecked()  # default = per die
+        tooltip = cb.toolTip()
+        assert "latest measurement" in tooltip
+        assert "every measurement record" in tooltip
+
+    def test_checkbox_round_trips(self, dialog):
+        cb = dialog.settingsUI.waferStatsPerDieCheckBox
+        cb.setChecked(False)
+        assert cb.isChecked() is False  # save path reads isChecked()
+        cb.setChecked(True)
+
+
+class TestWaferStatsRefresh:
+    """issue #70 follow-up: flipping the counting checkbox while ON the
+    Wafer tab must re-render the map (updateTabContent), not only the stats
+    table."""
+
+    def test_flag_chain_rule_exists(self):
+        import inspect
+
+        import deps.ui.dialogs.uic_stdSettings as mod
+
+        source = inspect.getsource(mod.stdfSettings.applySettings)
+        # the flag-chain occurrence is the LAST one in the method
+        chain_segment = source.split("wafer_stats_per_die")[-1]
+        assert "refreshTab = True" in chain_segment
+        assert "tab.Wafer" in chain_segment

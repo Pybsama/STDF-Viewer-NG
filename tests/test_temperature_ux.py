@@ -416,8 +416,9 @@ class TestDataInterfaceTemperature:
             "100 / Head1 / All Sites / File0 / T25°C",
             "100 / Head1 / All Sites / File0 / T85°C",
         ]
-        means = [float(row[6]) for row in d["Rows"]]
+        means = [float(row[7]) for row in d["Rows"]]  # Average; Cp rides at index 5 (issue #70)
         assert means == [5.0, 10.0, 20.0]
+        assert d["HHeader"].index("Cp") == 5 and d["HHeader"].index("Cpk") == 6
 
     def test_bin_statistics_row_split(self, tmp_path):
         di = _multi_temp_db(tmp_path)

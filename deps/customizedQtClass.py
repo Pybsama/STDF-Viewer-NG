@@ -24,6 +24,7 @@
 
 
 import contextlib
+import re
 from enum import IntEnum
 
 import numpy as np
@@ -40,6 +41,7 @@ from deps.SharedSrc import (
     WHITE_COLOR,
     dut_flag_parser,
     getProperFontColor,
+    getSetting,
     isPass,
     mirDict,
     mirFieldNames,
@@ -47,7 +49,10 @@ from deps.SharedSrc import (
     test_flag_parser,
 )
 from deps.temperature import format_temperature_label  # fork(falbany) issue #30
-from deps.theme import SELECTION_TINT  # fork(falbany): issue #52 — themed selection highlight
+from deps.theme import (
+    SELECTION_TINT,  # fork(falbany): issue #52 — themed selection highlight
+    chip_palette,  # fork(falbany): issue #70 — Cp/Cpk chip tints
+)
 
 _EMPTY_INDEX = QModelIndex()
 
@@ -62,9 +67,9 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
         self.parentWidget = parent
         self.highlightColor = QtGui.QColor(SELECTION_TINT)  # fork(falbany): issue #52
 
-    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
-        # this line causes text color flicking
-        # self.initStyleOption(option, index)
+    def applySelectionMix(self, option: QtWidgets.QStyleOptionViewItem, index):
+        """issue #70: the selected+active highlight-mix block, split out so
+        the stats-table subclasses reuse it before their custom paints."""
         if (
             option.state & QtWidgets.QStyle.StateFlag.State_Selected
             and option.state & QtWidgets.QStyle.StateFlag.State_Active
@@ -80,6 +85,11 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
                     QtGui.QPalette.ColorRole.HighlightedText, self.mixColors(fg)
                 )
             option.palette.setColor(QtGui.QPalette.ColorRole.Highlight, self.mixColors(bg))
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
+        # this line causes text color flicking
+        # self.initStyleOption(option, index)
+        self.applySelectionMix(option, index)
         QStyledItemDelegate.paint(self, painter, option, index)
 
     def getColor(self, index: QModelIndex, isBG=True):
@@ -119,6 +129,181 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
             return QtGui.QColor(r, g, b)
         else:
             return self.highlightColor
+
+
+def band_for_value(text, threshold: float) -> "str | None":
+    """issue #70: the Cp/Cpk chip band for one rendered cell value.
+
+    ``"bad"`` below min(1.0, threshold) — a lenient ``cpk_thrsh`` is never
+    overridden by the hard 1.0 ceiling; ``"warn"`` below the threshold;
+    ``"ok"`` otherwise. ``"N/A"``/``"∞"``/unparsable values get no chip."""
+    f = _parse_float_or_none(str(text)) if text is not None else None
+    if f is None:
+        return None
+    if f < min(1.0, threshold):
+        return "bad"
+    if f < threshold:
+        return "warn"
+    return "ok"
+
+
+def _paintCellBackdrop(delegate, painter, option, index) -> QtWidgets.QStyleOptionViewItem:
+    """issue #70 shared recipe: mix the selection highlight, then draw the
+    item background/chrome WITHOUT text, returning the prepared option for
+    custom foreground painting."""
+    delegate.applySelectionMix(option, index)
+    opt = QtWidgets.QStyleOptionViewItem(option)
+    delegate.initStyleOption(opt, index)
+    opt.text = ""
+    style = opt.widget.style() if opt.widget else QtWidgets.QApplication.style()
+    style.drawControl(
+        QtWidgets.QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget
+    )
+    return opt
+
+
+def paint_row_separator(painter, option: QtWidgets.QStyleOptionViewItem) -> None:
+    """issue #70: the stats table's 1 px bottom hairline, palette(mid).
+
+    Qt has no horizontal-only grid pen (``setGridStyle`` styles BOTH grid
+    directions), so the grid is off and every stats delegate draws its own
+    row line — the gridline approach shipped in the first cut crashed
+    startup on the non-existent ``Qt.PenStyle.Underline``."""
+    painter.save()
+    painter.setPen(QtGui.QPen(option.palette.color(QtGui.QPalette.ColorRole.Mid), 1))
+    painter.drawLine(
+        option.rect.left(), option.rect.bottom(), option.rect.right(), option.rect.bottom()
+    )
+    painter.restore()
+
+
+class StatsRowDelegate(StyleDelegateForTable_List):
+    """issue #70: dataTable's default delegate — the shared selection
+    behaviour, text paint, then the row hairline (review wave I-3: ONLY in
+    identity mode — the bwmodel tabs keep their default grid, per the
+    anti-goal that they never regress). Only dataTable gets this class; the
+    four other views keep the plain base."""
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
+        self.applySelectionMix(option, index)
+        QStyledItemDelegate.paint(self, painter, option, index)
+        if getattr(index.model(), "has_identity", False):
+            paint_row_separator(painter, option)
+
+
+class StatsIdentityDelegate(StyleDelegateForTable_List):
+    """issue #70: the two-line identity cell of the synthesized Test column.
+
+    Line 1 (``num · name``) semibold in palette(text); line 2 (the muted
+    ``Head 1 · All Sites · File 0`` segments from IDENTITY_LINE2_ROLE) one
+    step smaller in palette(mid). Both lines are SIZED FROM THE ROW: pixel
+    fonts derived from the rect height (user report — point-size fonts at
+    large app-font settings overflowed the 34 px row and collided with the
+    next row), the layout is vertically centred, and the paint is clipped
+    to the cell."""
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
+        opt = _paintCellBackdrop(self, painter, option, index)
+        line1 = index.data(Qt.ItemDataRole.DisplayRole) or ""
+        line2 = index.data(IDENTITY_LINE2_ROLE) or ""
+
+        inner = opt.rect.height() - 2
+        # user ruling: line 1 read far larger than body text — keep it at
+        # body scale with a clearly smaller muted second line
+        line1_px = max(9, round(inner * 0.44))
+        line2_px = max(7, round(inner * 0.28))
+        font1 = QtGui.QFont(opt.font)
+        font1.setPixelSize(line1_px)
+        font1.setWeight(QtGui.QFont.DemiBold)
+        small = QtGui.QFont(opt.font)
+        small.setPixelSize(line2_px)
+        fm1 = QtGui.QFontMetrics(font1)
+        fm2 = QtGui.QFontMetrics(small)
+
+        elide = Qt.TextElideMode.ElideRight
+        rect = opt.rect.adjusted(8, 0, -8, 0)
+        text1 = fm1.elidedText(line1, elide, rect.width())
+        text2 = fm2.elidedText(line2, elide, rect.width())
+
+        painter.save()
+        painter.setClipRect(opt.rect)
+        top = opt.rect.top() + (opt.rect.height() - line1_px - 2 - line2_px) // 2
+        painter.setFont(font1)
+        painter.setPen(opt.palette.color(QtGui.QPalette.ColorRole.Text))
+        painter.drawText(rect.left(), top + fm1.ascent(), text1)
+        painter.setFont(small)
+        # polish round: palette(mid) sat too close to the row background —
+        # the palette's Disabled text ink is one step brighter in the dark
+        # theme and darker (more contrast) in the light theme
+        painter.setPen(
+            opt.palette.color(
+                QtGui.QPalette.ColorGroup.Disabled,
+                QtGui.QPalette.ColorRole.Text,
+            )
+        )
+        painter.drawText(rect.left(), top + line1_px + 2 + fm2.ascent(), text2)
+        painter.restore()
+        paint_row_separator(painter, option)
+
+
+class StatsCpkDelegate(StyleDelegateForTable_List):
+    """issue #70: the Cp/Cpk value rendered as a tinted pill that always
+    prints its number. Bands come from band_for_value; colours from
+    theme.chip_palette() (None threshold → the live ``cpk_thrsh`` setting
+    at paint time). ``N/A``/``∞`` fall back to the plain base paint."""
+
+    INSET = 6
+    PAD_X = 9
+
+    def __init__(self, parent, threshold: "float | None" = None):
+        super().__init__(parent)
+        self.threshold = threshold
+
+    def setThreshold(self, threshold: float):
+        self.threshold = threshold
+
+    @staticmethod
+    def _chip_text(text: "str | None") -> str:
+        """Uniform chip precision (issue #70 polish): never fewer than 2
+        decimals — "2" renders "2.00" — while a higher-precision float
+        format is preserved verbatim."""
+        f = _parse_float_or_none(str(text)) if text is not None else None
+        if f is None:
+            return str(text)
+        decimals = len(str(text).partition(".")[2])
+        return f"{f:.{max(decimals, 2)}f}"
+
+    def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
+        value = self._chip_text(index.data(Qt.ItemDataRole.DisplayRole))
+        thr = self.threshold if self.threshold is not None else getSetting().gen.cpk_thrsh
+        band = band_for_value(value, thr)
+        if band is None:
+            QStyledItemDelegate.paint(self, painter, option, index)
+            paint_row_separator(painter, option)
+            return
+
+        opt = _paintCellBackdrop(self, painter, option, index)
+        fm = QtGui.QFontMetrics(opt.font)
+        pill_h = fm.height() + 2
+        pill_w = fm.horizontalAdvance(value) + 2 * self.PAD_X
+        rect = opt.rect
+        pill = QtCore.QRect(
+            rect.right() - self.INSET - pill_w,
+            rect.center().y() - pill_h // 2,
+            pill_w,
+            pill_h,
+        )
+        bg, fg = chip_palette()[band]
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(bg)
+        painter.drawRoundedRect(pill, pill_h // 2, pill_h // 2)
+        painter.setPen(fg)
+        painter.setFont(opt.font)
+        painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, value)
+        painter.restore()
+        paint_row_separator(painter, option)
 
 
 def getHS(text: str):
@@ -778,30 +963,184 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
             return ""
 
 
+# ===========================================================================
+# issue #70 — Test Statistics table additions
+#
+# Everything between this banner and ``class MergeTableModel`` belongs to the
+# stats-table refresh: identity/label parsing (``parse_identity``,
+# ``split_bw_label``, ``prettify_segments``), the stats model extensions
+# (identity column 0, sort, alignment), the row separator, and the two
+# delegates (``StatsIdentityDelegate``, ``StatsCpkDelegate``). When fixing
+# or extending the table, start here; the runtime wiring lives in
+# deps/panel/stats_panel.py + deps/panel/stats_toolbar.py.
+# ===========================================================================
+
+
+def split_bw_label(label: str) -> "tuple[str, str]":
+    """Split a bwmodel vertical-header label into (line1, line2) for the
+    identity column (v2 ruling, issue #70). Bin labels give the bin family
+    on line 1 and the prettified scope on line 2; wafer labels prefix
+    "Wafer"; correlation pairs split at " \u00d7 "."""
+    if " \u00d7 " in label:
+        before, after = label.split(" \u00d7 ", 1)
+        return before, "\u00d7 " + after
+    parts = [seg for seg in label.split(" / ") if seg]
+    for i, seg in enumerate(parts):
+        if seg.startswith(("Hardware Bin", "Software Bin")):
+            rest = parts[:i] + parts[i + 1:]
+            return seg, " \u00b7 ".join(prettify_segments(rest))
+    for i, seg in enumerate(parts):
+        if seg.startswith("#"):
+            rest = parts[:i] + parts[i + 1:]
+            return f"Wafer {seg}", " \u00b7 ".join(prettify_segments(rest))
+    return label, ""
+
+
+def parse_identity(label: str) -> "tuple[int, list[str]] | None":
+    """Parse a stats-table vertical-header label into (test_num, segments).
+
+    issue #70: the labels getTestStatistics builds are strictly
+    ``"test_num / HeadN / All Sites|SiteN[ / FileN][ / temp]"`` — every
+    segment is app-generated, so splitting on ``" / "`` is safe. Match only
+    that shape; anything else (correlation, bin/wafer labels) returns None
+    and the model stays in legacy single-line mode."""
+    parts = label.split(" / ")
+    if len(parts) < 2:
+        return None
+    if not parts[0].isdigit() or not parts[1].startswith("Head"):
+        return None
+    return int(parts[0]), parts[1:]
+
+
+_PRETTIFY_WORDY = re.compile(r"^([A-Za-z]+)(\d+)$")
+
+
+def prettify_segments(segments: "list[str]") -> "list[str]":
+    """Head1 -> Head 1, Site3 -> Site 3, File0 -> File 0; other segments
+    (All Sites, temperature labels) verbatim."""
+    out = []
+    for seg in segments:
+        m = _PRETTIFY_WORDY.match(seg)
+        out.append(f"{m.group(1)} {m.group(2)}" if m else seg)
+    return out
+
+
+# issue #70: per-row identity line 2 (the muted "Head 1 · All Sites · File 0"
+# segment of the synthesized Test column) travels under this custom role.
+IDENTITY_LINE2_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
+def _parse_float_or_none(text: str) -> "float | None":
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _sort_pairs(content: list, identity: list, view_column: int, numeric_cols: set, has_identity: bool):
+    """(key, original_index) pairs for one sort pass (issue #70).
+
+    Identity column 0 keys on (test_num, name, segments); a data column keys
+    per VALUE — parsable floats sort numerically as (0, float) and anything
+    else ("N/A", "∞", empty) as (1, 0.0) so non-numbers pin last in BOTH
+    directions; unparsable columns degrade to case-insensitive text."""
+    n = len(content)
+    if has_identity and view_column == 0:
+        pairs = []
+        for i in range(n):
+            ident = identity[i]
+            name = content[i][0].lower() if content[i] else ""
+            if ident is None:
+                pairs.append(((-1, name, ""), i))
+            else:
+                num, rest = ident
+                pairs.append(((num, name, " / ".join(rest)), i))
+        return pairs
+
+    data_col = view_column - 1 if has_identity else view_column
+    pairs = []
+    for i in range(n):
+        row = content[i]
+        val = row[data_col] if 0 <= data_col < len(row) else ""
+        f = _parse_float_or_none(val)
+        if f is not None:
+            pairs.append(((0, f, ""), i))
+        else:
+            pairs.append(((1, 0.0, str(val).lower()), i))
+    return pairs
+
+
 class TestStatisticTableModel(QtCore.QAbstractTableModel):
     """
     content: 2D list of strings, contains data like test num, cpk, etc.
+
+    issue #70: when the vertical-header labels match the stats shape, the
+    model enters identity mode — it synthesizes column 0 (the two-line
+    "num · name" Test cell) in front of the data columns, so the view gains
+    one column. BinWaferTableModel inherits but its labels never parse, so
+    it stays legacy-shaped; ``uppercase_headers`` is False there so the
+    Correlate headers ("Pearson r", …) keep their case.
     """
+
+    uppercase_headers = True
+    identity_label_in_hheader = False  # the "Test" label is synthesized here
 
     def __init__(self):
         super().__init__()
         self.content = []
         self.hheader = []
         self.vheader = []
+        self._identity = []
         self.colLen = 0
         self.indexOfFail = 0
-        self.indexOfCpk = 0
-        self.cpkThreshold = 0.0
+        self._numericCols: set = set()
 
     def setContent(self, content: list):
         self.content = content
 
-    def setFailCpkIndex(self, failInd: int, CpkInd: int):
-        self.indexOfFail = failInd
-        self.indexOfCpk = CpkInd
+    def setNumericColumns(self, cols: set):
+        """issue #70: data-column indexes (from HHeader.index) whose cells
+        right-align and sort numerically."""
+        self._numericCols = set(cols)
 
-    def setCpkThreshold(self, threshold: float):
-        self.cpkThreshold = threshold
+    def sort(self, column: int, order: Qt.SortOrder):
+        """issue #70: in-model sort — rows, their identity tuples and the
+        raw vertical-header labels permute in tandem. Non-numeric cells pin
+        last in both directions (descending reverses only the numeric
+        prefix). Resets the model, so the view's selection clears."""
+        if len(self.content) < 2:
+            return
+        self.beginResetModel()
+        pairs = _sort_pairs(self.content, self._identity, column, self._numericCols, self.has_identity)
+        pairs.sort(key=lambda pair: pair[0])  # stable: ties keep original order
+        perm = [i for _, i in pairs]
+        if order == Qt.SortOrder.DescendingOrder:
+            if self.has_identity and column == 0:
+                # the identity column has no pinned tail — reverse everything
+                perm.reverse()
+            else:
+                numeric_count = 0
+                for key, _ in pairs:
+                    if key[0] == 0:
+                        numeric_count += 1
+                    else:
+                        break
+                if numeric_count == 0:
+                    # pure text column — no pinned tail, reverse everything
+                    perm.reverse()
+                else:
+                    # mixed numeric column — non-parsables stay pinned last
+                    perm[:numeric_count] = reversed(perm[:numeric_count])
+        self.content = [self.content[i] for i in perm]
+        self._identity = [self._identity[i] for i in perm]
+        self.vheader = [self.vheader[i] for i in perm]
+        self.endResetModel()
+
+    def setFailIndex(self, failInd: int):
+        # issue #70: low-Cpk cell colouring retired — the Cp/Cpk chip
+        # delegate owns that signal now; only the Fail-Num cell stays
+        # model-coloured.
+        self.indexOfFail = failInd
 
     def setColumnCount(self, colLen: int):
         self.colLen = colLen
@@ -811,65 +1150,132 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
 
     def setVHeader(self, vheader: list):
         self.vheader = vheader
+        self._identity = [parse_identity(label) for label in vheader]
+
+    @property
+    def has_identity(self) -> bool:
+        return any(ident is not None for ident in self._identity)
+
+    def _dataCol(self, column: int) -> int:
+        """Map a view column to a content column (identity mode shifts by 1)."""
+        return column - 1 if self.has_identity else column
 
     def data(self, index: QModelIndex, role: int):
+        identity_col = self.has_identity and index.column() == 0
+        ident = self._identity[index.row()] if identity_col else None
         dataString = ""
         try:
-            dataString: str = self.content[index.row()][index.column()]
-        except IndexError:
+            if identity_col:
+                if ident is None:
+                    dataString = self.vheader[index.row()]
+                else:
+                    dataString = self.content[index.row()][0]
+            else:
+                dataString: str = self.content[index.row()][self._dataCol(index.column())]
+        except (IndexError, KeyError):
             return None
 
         if role == Qt.ItemDataRole.DisplayRole:
+            if identity_col and ident is not None:
+                return f"{ident[0]} · {dataString}"
             return dataString
 
+        if role == IDENTITY_LINE2_ROLE:
+            if identity_col and ident is not None:
+                return " · ".join(prettify_segments(ident[1]))
+            return None
+
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if identity_col:
+                return self.vheader[index.row()]
+            return None
+
         if role == Qt.ItemDataRole.TextAlignmentRole:
-            return Qt.AlignmentFlag.AlignCenter
-
-        if role == Qt.ItemDataRole.BackgroundRole:
-            if index.column() == self.indexOfFail and dataString != "0":
-                return QtGui.QColor(FAIL_DUT_COLOR)
+            # issue #70: numbers right-align to their decimal point, text
+            # left-aligns; the identity cell is text. Plain ints — PyQt5
+            # wraps OR-ed AlignmentFlag pairs in a Qt.Alignment that some
+            # consumers compare as ints.
             if (
-                index.column() == self.indexOfCpk
-                and (dataString not in ["N/A", "∞"])
-                and float(dataString) < self.cpkThreshold
+                not (self.has_identity and index.column() == 0)
+                and self._dataCol(index.column()) in self._numericCols
             ):
-                return QtGui.QColor(UNKN_DUT_COLOR)
+                return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
-        if role == Qt.ItemDataRole.ForegroundRole:
-            if index.column() == self.indexOfFail and dataString != "0":
-                return QtGui.QColor(WHITE_COLOR)
-            if (
-                index.column() == self.indexOfCpk
-                and (dataString not in ["N/A", "∞"])
-                and float(dataString) < self.cpkThreshold
-            ):
-                return QtGui.QColor(WHITE_COLOR)
+        if role == Qt.ItemDataRole.BackgroundRole and (
+            not identity_col
+            and self._dataCol(index.column()) == self.indexOfFail
+            and dataString != "0"
+        ):
+            return QtGui.QColor(FAIL_DUT_COLOR)
+
+        if role == Qt.ItemDataRole.ForegroundRole and (
+            not identity_col
+            and self._dataCol(index.column()) == self.indexOfFail
+            and dataString != "0"
+        ):
+            return QtGui.QColor(WHITE_COLOR)
 
         return None
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlags:
         try:
-            _ = self.content[index.row()][index.column()]
+            if self.has_identity and index.column() == 0:
+                _ = self.content[index.row()]
+            else:
+                _ = self.content[index.row()][self._dataCol(index.column())]
             return Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
-        except IndexError:
+        except (IndexError, KeyError):
             return Qt.ItemFlag.NoItemFlags
 
     def rowCount(self, parent=None) -> int:
         return len(self.content)
 
     def columnCount(self, parent=None) -> int:
-        return self.colLen
+        return self.colLen + 1 if self.has_identity else self.colLen
 
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = ...):
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if orientation == Qt.Orientation.Vertical:
+                try:
+                    return self.vheader[section]
+                except IndexError:
+                    return None
+            return None
+
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            # issue #70: header labels sit over their column's edge; stats
+            # model only (bwmodel keeps the view default).
+            if orientation == Qt.Orientation.Horizontal and self.uppercase_headers:
+                if self.has_identity and section == 0:
+                    return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                data_col = section - 1 if self.has_identity else section
+                if data_col in self._numericCols:
+                    return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            return None
+
         if role != Qt.ItemDataRole.DisplayRole:
             return None
 
-        header = self.hheader if orientation == Qt.Orientation.Horizontal else self.vheader
+        if orientation == Qt.Orientation.Vertical:
+            try:
+                return self.vheader[section]
+            except IndexError:
+                return ""
 
+        if self.has_identity:
+            if section == 0:
+                text = "Test"
+                return text.upper() if self.uppercase_headers else text
+            offset = 1
+        else:
+            offset = 0
         try:
-            return header[section]
+            text = self.hheader[section - offset]
         except IndexError:
             return ""
+        return text.upper() if self.uppercase_headers else text
 
 
 class BinWaferTableModel(TestStatisticTableModel):
@@ -880,18 +1286,72 @@ class BinWaferTableModel(TestStatisticTableModel):
             otherwise use HBIN or SBIN color stored in color_dict.
     """
 
+    uppercase_headers = False  # Correlate/bin/wafer headers keep their case
+    identity_label_in_hheader = True  # hheader[0] IS the identity label (bwmodel)
+    _header_tips: "list[str]" = []
+
     def __init__(self):
         super().__init__()
         self.hbin_color = {}
         self.sbin_color = {}
+        self._bw_identity = []
+
+    def setVHeader(self, vheader: list):
+        # v2 ruling (issue #70): bwmodel labels split into their own
+        # two-line identity shapes (bin family / wafer id / pair halves)
+        super().setVHeader(vheader)
+        self._bw_identity = [split_bw_label(label) for label in vheader]
+
+    @property
+    def has_identity(self) -> bool:
+        return bool(self.vheader) and any(line1 for line1, _ in self._bw_identity)
+
+    def setHeaderTips(self, tips: "list[str]"):
+        """Per-header-column tooltips (bin names for the Bin N columns)."""
+        self._header_tips = list(tips)
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = ...):
+        if (
+            orientation == Qt.Orientation.Horizontal
+            and self.has_identity
+            and role == Qt.ItemDataRole.DisplayRole
+        ):
+            # identity mode: hheader[0] labels the identity column itself
+            try:
+                return self.hheader[section]
+            except IndexError:
+                return ""
+        if (
+            orientation == Qt.Orientation.Horizontal
+            and role == Qt.ItemDataRole.ToolTipRole
+            and self._header_tips
+        ):
+            try:
+                return self._header_tips[section] or None
+            except IndexError:
+                return None
+        return super().headerData(section, orientation, role)
 
     def setColorDict(self, hbin_color: dict, sbin_color: dict):
         self.hbin_color = hbin_color
         self.sbin_color = sbin_color
 
     def data(self, index: QModelIndex, role: int):
+        data_col = index.column() - 1 if self.has_identity else index.column()
+        if self.has_identity and index.column() == 0:
+            ident = self._bw_identity[index.row()] if index.row() < len(self._bw_identity) else None
+            raw = self.vheader[index.row()] if index.row() < len(self.vheader) else ""
+            if role == Qt.ItemDataRole.DisplayRole:
+                return ident[0] if ident else raw
+            if role == IDENTITY_LINE2_ROLE:
+                return ident[1] if ident else None  # already joined
+            if role == Qt.ItemDataRole.ToolTipRole:
+                return raw
+            if role == Qt.ItemDataRole.TextAlignmentRole:
+                return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            return None
         try:
-            item: tuple = self.content[index.row()][index.column()]
+            item: tuple = self.content[index.row()][data_col]
         except IndexError:
             return None
         # unpack
@@ -901,7 +1361,8 @@ class BinWaferTableModel(TestStatisticTableModel):
             return dataString
 
         if role == Qt.ItemDataRole.TextAlignmentRole:
-            return Qt.AlignmentFlag.AlignCenter
+            # v2 ruling: values right-align under their headers
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
         if role == Qt.ItemDataRole.BackgroundRole and bin_num != -1:
             color_dict = self.hbin_color if isHbin else self.sbin_color

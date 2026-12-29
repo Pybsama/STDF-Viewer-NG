@@ -29,6 +29,7 @@ from deps.SharedSrc import (
     parseTestString,
     tab,
 )
+from deps.temperature import format_temperature_group
 
 
 class ChartsTabsMixin:
@@ -281,29 +282,35 @@ class ChartsTabsMixin:
                 dut_exclusion=dut_exclusion,
                 include_superseded=include_superseded,
             )
-            # per-DUT inner join within the same (fid, head, site)
-            joined: dict = {}
-            for fid, sitesA in adata["Data"].items():
-                sitesB = bdata["Data"].get(fid)
-                if not sitesB:
-                    continue
-                fdict = {}
-                for site, dA in sitesA.items():
-                    dB = sitesB.get(site)
-                    if not dB:
+            # per-DUT inner join within the same (fid, head, site) —
+            # reused for both the chart (legacy fid keys) and the split
+            # stats join ((fid, temp) keys, v2 ruling)
+            def _join_corr(a_data, b_data):
+                joined: dict = {}
+                for key, sitesA in a_data.items():
+                    sitesB = b_data.get(key)
+                    if not sitesB:
                         continue
-                    aV, bV, duts = align_on_dut(
-                        dA["dutList"], dA["dataList"], dB["dutList"], dB["dataList"]
-                    )
-                    if len(duts):
-                        # inf readings survive the fetcher's NaN-only
-                        # filter (open-circuit continuity values) — keep
-                        # the pair population finite for stats and axes
-                        finite = np.isfinite(aV) & np.isfinite(bV)
-                        if finite.any():
-                            fdict[site] = (aV[finite], bV[finite], duts[finite])
-                if fdict:
-                    joined[fid] = fdict
+                    fdict = {}
+                    for site, dA in sitesA.items():
+                        dB = sitesB.get(site)
+                        if not dB:
+                            continue
+                        aV, bV, duts = align_on_dut(
+                            dA["dutList"], dA["dataList"], dB["dutList"], dB["dataList"]
+                        )
+                        if len(duts):
+                            # inf readings survive the fetcher's NaN-only
+                            # filter (open-circuit continuity values) — keep
+                            # the pair population finite for stats and axes
+                            finite = np.isfinite(aV) & np.isfinite(bV)
+                            if finite.any():
+                                fdict[site] = (aV[finite], bV[finite], duts[finite])
+                    if fdict:
+                        joined[key] = fdict
+                return joined
+
+            joined = _join_corr(adata["Data"], bdata["Data"])
             cchart = CorrelationChart()
             cchart.setFileNames(self.data_interface.getFileNames())
             cchart.setLineToggles(
@@ -320,13 +327,56 @@ class ChartsTabsMixin:
                 }
             )
             if cchart.validData:
-                # one stats row per (A test, head) pair, over all files/sites
-                aAll = np.concatenate([a for fd in joined.values() for a, _, _ in fd.values()])
-                bAll = np.concatenate([b for fd in joined.values() for _, b, _ in fd.values()])
-                label = f"{testTuple[0]} {testTuple[2]} × {bTuple[0]} {bTuple[2]}"
-                if len(self.getCheckedHeads()) > 1:
-                    label = f"{label} · H{head}"
-                self._correlationStatsRows.append((label, correlation_stats(aAll, bAll)))
+                # v2 ruling: stats rows split per (pair × head × file ×
+                # temperature × site) like the other tabs — the scatter
+                # itself stays pooled per file
+                stat_temps = (
+                    self.getCheckedTemperatures()
+                    if self.data_interface.hasTemperatureSplit()
+                    else None
+                )
+                if stat_temps:
+                    a_split = self.data_interface.getTrendChartData(
+                        testTuple,
+                        head,
+                        selectSites,
+                        selectFiles,
+                        dut_exclusion=dut_exclusion,
+                        include_superseded=include_superseded,
+                        select_temps=stat_temps,
+                    )
+                    b_split = self.data_interface.getTrendChartData(
+                        bTuple,
+                        head,
+                        selectSites,
+                        selectFiles,
+                        dut_exclusion=dut_exclusion,
+                        include_superseded=include_superseded,
+                        select_temps=stat_temps,
+                    )
+                    stats_joined = _join_corr(a_split["Data"], b_split["Data"])
+                else:
+                    stats_joined = joined
+                num_files = getattr(self.data_interface, "num_files", 1)
+                multi_head = len(self.getCheckedHeads()) > 1
+                for key, sitesD in stats_joined.items():
+                    fid, temp = key if isinstance(key, tuple) else (key, None)
+                    for site, (aV, bV, _duts) in sitesD.items():
+                        segments = []
+                        if multi_head:
+                            segments.append(f"H{head}")
+                        if num_files > 1:
+                            segments.append(f"File{fid}")
+                        segments.append("All Sites" if site == -1 else f"Site{site}")
+                        if temp is not None:
+                            segments.append(format_temperature_group(temp))
+                        label = (
+                            f"{testTuple[0]} {testTuple[2]} × {bTuple[0]} {bTuple[2]}"
+                            + " · ".join(" · " + seg for seg in segments)
+                        )
+                        self._correlationStatsRows.append(
+                            (label, correlation_stats(aV, bV))
+                        )
                 cchart.setShowDutSignal(self.signals.showDutDataSignal_TrendHisto)
                 cchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_TrendHisto)
                 return cchart

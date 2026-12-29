@@ -47,6 +47,22 @@ SELECTION_TINT = ACCENT
 PICK_SELECTION = "#CC0000"
 PICK_HIGHLIGHT = "#111111"
 
+# Cp/Cpk chip tints (issue #70): (bg rgba tuple, text hex) per theme, drawn
+# as translucent pills over palette(base) so both themes stay legible. The
+# bands live in customizedQtClass.band_for_value (threshold-aware).
+CHIP_COLORS = {
+    "Dark": {
+        "ok": ((52, 199, 89, 41), "#7DDFA0"),
+        "warn": ((254, 123, 0, 43), "#FFA04D"),
+        "bad": ((204, 0, 0, 66), "#FF7B7B"),
+    },
+    "Light": {
+        "ok": ((52, 199, 89, 38), "#1E7F3C"),
+        "warn": ((254, 123, 0, 41), "#A85700"),
+        "bad": ((204, 0, 0, 33), "#B01020"),
+    },
+}
+
 # Semantic chart pens (issue #52): trend mean/median and limit/spec lines.
 # Colors are semantic and stay fixed across the app's UI themes.
 CHART_PENS = {
@@ -181,6 +197,33 @@ APP_QSS = (
     " color: palette(text); border: none;"
     " border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
     " padding: 5px 8px; }"
+    # issue #70: the stats table reads flat — no zebra, a small muted
+    # header, and its own toolbar strip. Row hairlines are delegate-painted
+    # (the grid is off; Qt has no horizontal-only grid pen). Scoped to the
+    # objectNames so every other table keeps the global look above.
+    # user ruling (round 3): the CONTAINER loses its frame, not the table —
+    # the group box goes frameless/transparent so the table's own global
+    # QTableView border + radius is the single frame
+    "QGroupBox#groupBox_stats { border: none; background-color: transparent;"
+    " margin-top: 0px; }"
+    "QTableView#dataTable { alternate-background-color: transparent; }"
+    # user ruling: the stats header carries full text contrast (not the
+    # muted mid) at semibold — WCAG-friendly in both themes
+    "QTableView#dataTable QHeaderView::section {"
+    " font-size: 11px; color: palette(text); font-weight: 600; padding: 6px 10px; }"
+    # issue #70 (E ruling): the controls live in a vertical rail INSIDE the
+    # table's viewport — button-colour backing so rows scroll under it
+    "QWidget#stats_rail { background-color: palette(button);"
+    " border: 1px solid palette(mid); border-radius: 8px; }"
+    "QLabel#stats_rail_count { color: palette(text);"
+    " background-color: palette(button); border: 1px solid palette(mid);"
+    " border-radius: 8px; }"
+    "QWidget#stats_rail QToolButton { background: transparent;"
+    " border: 1px solid transparent; border-radius: 6px; padding: 2px; }"
+    "QWidget#stats_rail QToolButton:hover { background-color: palette(midlight);"
+    " border-color: palette(mid); }"
+    "QWidget#stats_rail QToolButton:pressed { background-color: palette(mid); }"
+    "QWidget#stats_rail QToolButton:disabled { color: palette(mid); }"
     "QTableCornerButton::section { background-color: palette(button); border: none; }"
     "QTabWidget::pane { border: 1px solid palette(mid); border-radius: 8px;"
     " top: -1px; background-color: palette(base); }"
@@ -435,6 +478,20 @@ def resolve_system_mode() -> str:
     except Exception:
         return "Light"
     return "Light"
+
+
+def chip_palette() -> dict:
+    """The active Cp/Cpk chip tint set (issue #70): ``{"ok": (bg, text), …}``
+    for the resolved theme mode. ``Auto`` resolves the OS like
+    ``apply_saved_theme``; a corrupt value falls back to Light like
+    everywhere else."""
+    mode = getSetting().gen.theme
+    if mode not in ("Light", "Dark"):
+        mode = resolve_system_mode()
+    return {
+        band: (QtGui.QColor(*bg_rgba), QtGui.QColor(text_hex))
+        for band, (bg_rgba, text_hex) in CHIP_COLORS[mode].items()
+    }
 
 
 def apply_saved_theme(app) -> None:

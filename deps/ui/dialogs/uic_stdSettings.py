@@ -281,6 +281,26 @@ class stdfSettings(QtWidgets.QDialog):
         )
         self.settingsUI.gridLayout.addWidget(self.settingsUI.label_hideInf, 8, 0, 1, 1)
         self.settingsUI.gridLayout.addWidget(self.settingsUI.hideInfComboBox, 8, 1, 1, 1)
+        # issue #70 follow-up — Wafer Statistics counting mode (General page,
+        # next free row 9), created here (not in the generated UI file)
+        self.settingsUI.label_waferStats = QtWidgets.QLabel(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.label_waferStats.setObjectName("label_waferStats")
+        self.settingsUI.label_waferStats.setText("Wafer Statistics")
+        self.settingsUI.waferStatsPerDieCheckBox = QtWidgets.QCheckBox(
+            self.settingsUI.scrollAreaWidgetContents_3
+        )
+        self.settingsUI.waferStatsPerDieCheckBox.setObjectName("waferStatsPerDieCheckBox")
+        self.settingsUI.waferStatsPerDieCheckBox.setText("Per die (latest measurement)")
+        self.settingsUI.waferStatsPerDieCheckBox.setChecked(True)  # default: per die
+        self.settingsUI.waferStatsPerDieCheckBox.setToolTip(
+            "How Wafer Map statistics are counted.\n"
+            "Checked: each die counts once, with its latest measurement —\n"
+            "identical to the wafer map and the xlsx report.\n"
+            "Unchecked: every measurement record is counted, so re-probed\n"
+            "dies inflate the totals and appear in several bins."
+        )
+        self.settingsUI.gridLayout.addWidget(self.settingsUI.label_waferStats, 9, 0, 1, 1)
+        self.settingsUI.gridLayout.addWidget(self.settingsUI.waferStatsPerDieCheckBox, 9, 1, 1, 1)
         # fork(falbany): issue #48 — Bar Graph Orientation lives on the
         # Histo Plot page (near Show Histo Bars), created here (not in the
         # generated UI file) in an empty grid row between the boxplot and
@@ -417,6 +437,7 @@ class stdfSettings(QtWidgets.QDialog):
         )
         self.settingsUI.precisionSlider.setValue(settings.gen.data_precision)
         self.settingsUI.checkCpkcomboBox.setCurrentIndex(0 if settings.gen.check_cpk else 1)
+        self.settingsUI.waferStatsPerDieCheckBox.setChecked(settings.gen.wafer_stats_per_die)
         cpk = self.settingsUI.lineEdit_cpk
         cpk.setText(str(settings.gen.cpk_thrsh).replace(".", cpk.validator().locale().decimalPoint()))
         self.settingsUI.sortTestListComboBox.setCurrentIndex(
@@ -494,6 +515,7 @@ class stdfSettings(QtWidgets.QDialog):
         ]
         userSettings.gen.data_precision = self.settingsUI.precisionSlider.value()
         userSettings.gen.check_cpk = self.settingsUI.checkCpkcomboBox.currentIndex() == 0
+        userSettings.gen.wafer_stats_per_die = self.settingsUI.waferStatsPerDieCheckBox.isChecked()
         cpk = self.settingsUI.lineEdit_cpk
         threshold, valid = cpk.validator().locale().toDouble(cpk.text())
         userSettings.gen.cpk_thrsh = (
@@ -599,6 +621,14 @@ class stdfSettings(QtWidgets.QDialog):
             if origSettings.color != userSettings.color:
                 refreshTab = True
                 refreshTable = True
+            # issue #70 follow-up: the wafer counting mode re-renders the
+            # map + legend on the Wafer tab (the stats table refresh already
+            # covers the table side)
+            if (
+                origSettings.gen.wafer_stats_per_die
+                != userSettings.gen.wafer_stats_per_die
+            ) and (currentTab == tab.Wafer):
+                refreshTab = True
 
             # update global settings before updating UI
             origSettings.updateConfig(userSettings)

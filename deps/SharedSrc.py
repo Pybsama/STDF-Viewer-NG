@@ -173,6 +173,9 @@ class GeneralConfig(BaseModel):
     )  # F E G stand for float, Scientific, automatic
     data_precision: int = Field(3, alias="Data Precison")
     check_cpk: bool = Field(False, alias="Search Low Cpk")
+    wafer_stats_per_die: bool = Field(
+        True, alias="Wafer Statistics Per Die"
+    )  # issue #70: wafer table counts each die once (latest measurement)
     cpk_thrsh: float = Field(1.33, alias="Cpk Warning Threshold")
     sort_tlist: str = Field("Original", alias="Sort TestList")
     id_type: str = Field("Number + Name", alias="Test Item Identifier")
@@ -664,26 +667,29 @@ def init_logger(appDataFolder):
 
 
 def calc_cpk(L: float, H: float, data: np.ndarray) -> tuple:
-    """return mean, sdev and Cpk of given data series,
-    discarding np.nan values"""
+    """return mean, sdev, Cp and Cpk of given data series,
+    discarding np.nan values. Cp (issue #70) needs BOTH limits — it is
+    the two-sided T/(6*sigma); one-sided or nan limits give Cp = nan.
+    sigma = 0 with both limits gives Cp = inf, mirroring Cpk."""
     if data.size == 0 or np.all(np.isnan(data)):
-        return np.nan, np.nan, np.nan
+        return np.nan, np.nan, np.nan, np.nan
 
     sdev = np.nanstd(data)
     mean = np.nanmean(data)
 
     if np.isnan(L) or np.isnan(H) or np.isinf(sdev):
-        return mean, sdev, np.nan
+        return mean, sdev, np.nan, np.nan
 
     T = H - L
     if sdev == 0:
+        CP = np.inf
         Cpk = np.inf
     else:
         U = (H + L) / 2
         CP = T / (6 * sdev)
         # Ca = (mean - U) / (T/2)
         Cpk = CP - abs(mean - U) / (3 * sdev)
-    return mean, sdev, Cpk
+    return mean, sdev, CP, Cpk
 
 
 def deleteWidget(w2delete):

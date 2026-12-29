@@ -28,7 +28,7 @@ from deps.ui.forms.stdfViewer_MainWindows import (
     Ui_MainWindow,
 )
 from deps.workspace import (
-    FILTERS_DOCK_LEFT_MARGIN_PX,
+    DOCK_SIDE_MARGIN_PX,
     FILTERS_SHORTCUT,
     RESET_LAYOUT_SHORTCUT,
     SELECTION_DOCK_OBJECT_NAME,
@@ -107,8 +107,15 @@ class TestDocks:
         assert workspace.selection_dock.widget() is ui.Selection_splitter
         assert isinstance(workspace.stats_dock, QtWidgets.QDockWidget)
         assert workspace.stats_dock.objectName() == STATS_DOCK_OBJECT_NAME
-        assert workspace.stats_dock.widget() is ui.groupBox_stats
-        assert window.centralWidget() is ui.tabControl
+        # issue #70 E ruling: the dock hosts a wrapper carrying the right
+        # margin; the group box is its only child
+        assert workspace.stats_dock.widget() is not ui.groupBox_stats
+        dock_layout = workspace.stats_dock.widget().layout()
+        assert dock_layout.itemAt(0).widget() is ui.groupBox_stats
+        # issue #70 E ruling: the central widget is the margin wrapper; the
+        # tab control is its only child
+        assert window.centralWidget() is not ui.tabControl
+        assert window.centralWidget().layout().itemAt(0).widget() is ui.tabControl
         assert ui.tabControl.count() == 7
         assert ui.tabControl.currentIndex() == 0
 
@@ -719,14 +726,43 @@ class TestFiltersDesignPolish:
         _, ui, _ = workspace_window
         splitter = ui.Selection_splitter
         margins = splitter.contentsMargins()
-        assert margins.left() == FILTERS_DOCK_LEFT_MARGIN_PX > 0
-        assert (margins.top(), margins.right(), margins.bottom()) == (0, 0, 0)
-        # visual structure: every visible splitter child sinks in from the
-        # dock's left edge (the Tests card sat flush at 0 before the margin)
-        for index in range(splitter.count()):
-            child = splitter.widget(index)
-            if child is not None and not child.isHidden():
-                assert child.x() == FILTERS_DOCK_LEFT_MARGIN_PX, index
+        # 2026-12-28 ruling: 4px symmetric on BOTH sides so any dock keeps
+        # its frame wherever it is moved
+        assert margins.left() == DOCK_SIDE_MARGIN_PX == 4
+        assert margins.right() == DOCK_SIDE_MARGIN_PX
+
+    def test_stats_dock_content_right_margin(self, workspace_window):
+        """issue #70 (user ruling): the stats table pulls in from the
+        window's right edge by the house margin — the bottom dock area
+        spans the full window width (wider than the central widget the
+        chart panel lives in), so the inset lives on the dock's content
+        (the group box), mirroring the Filters' left margin."""
+        window, ui, workspace = workspace_window
+        from deps.workspace import DOCK_SIDE_MARGIN_PX
+
+        dock_layout = workspace.stats_dock.widget().layout()
+        assert dock_layout.contentsMargins().left() == DOCK_SIDE_MARGIN_PX == 4
+        assert dock_layout.contentsMargins().right() == DOCK_SIDE_MARGIN_PX
+        assert dock_layout.contentsMargins().bottom() == 4
+        assert dock_layout.itemAt(0).widget() is ui.groupBox_stats
+
+    def test_chart_panel_right_margin(self, workspace_window):
+        """issue #70 (user ruling): the chart tabs pull in from the window's
+        right edge by the house margin. The form's central layout is dead at
+        runtime — the workspace makes tabControl the central widget — so the
+        inset lives on the live tab control."""
+        window, ui, workspace = workspace_window
+        from deps.workspace import DOCK_SIDE_MARGIN_PX
+
+        # the tab control ignores setContentsMargins (style-driven pane
+        # layout), so the margin rides a wrapper central widget — the same
+        # pattern as the stats dock's wrapper
+        central = window.centralWidget()
+        assert central is not ui.tabControl
+        central_layout = central.layout()
+        assert central_layout.contentsMargins().left() == DOCK_SIDE_MARGIN_PX == 4
+        assert central_layout.contentsMargins().right() == DOCK_SIDE_MARGIN_PX
+        assert central_layout.itemAt(0).widget() is ui.tabControl
 
     def test_all_collapsed_slack_sits_below_the_last_section(
         self, workspace_window, qapp
