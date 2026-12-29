@@ -94,6 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hovering a point on the Trend tab shows its tooltip again in split mode:
+  pyqtgraph 0.14 passes `data=` to every tip callable and the trend tip did
+  not accept it, so the hover died with a TypeError before rendering.
 - Fail markers now use the same test flags as the Test Statistics failure count
   when filtering DUTs or when a test summary is missing its failure count. A
   timeout alone no longer marks a test as failed (#29).

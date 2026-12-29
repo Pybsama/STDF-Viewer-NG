@@ -1314,7 +1314,7 @@ class TrendChart(GraphicViewWithMenu):
                     }
                     panel_dut_map.update(dut_map)
 
-                    def tip_func(x, y, m=dut_map, s=site_info):
+                    def tip_func(x, y, data=None, m=dut_map, s=site_info):
                         return f"{s}\nDUTIndex: {m.get(int(x), x)}\nValue: {y:.3g}"
 
                 else:
