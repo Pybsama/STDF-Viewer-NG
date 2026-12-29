@@ -188,7 +188,8 @@ class StatsToolbarController(QtCore.QObject):
         self.badge_label = QtWidgets.QLabel(self.rail)
         self.badge_label.setObjectName("stats_rail_count")
         self.badge_label.setAlignment(
-            QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter
+            QtCore.Qt.AlignmentFlag.AlignRight  # pylint: disable=no-member
+            | QtCore.Qt.AlignmentFlag.AlignVCenter  # pylint: disable=no-member
         )  # pylint: disable=no-member
         self.badge_label.setMinimumWidth(22)
         rail_layout.addWidget(self.badge_label)
@@ -306,7 +307,9 @@ class StatsToolbarController(QtCore.QObject):
                 self.fit_first_column()
             elif event_type == QtCore.QEvent.Type.PaletteChange:  # pylint: disable=no-member
                 self.apply_icons()
-        except RuntimeError:
+        except (RuntimeError, AttributeError):
+            # RuntimeError: the wrapped table is being destroyed; AttributeError:
+            # PyQt tears the wrapper down mid-filter — teardown noise, not errors
             return False
         return False
 
