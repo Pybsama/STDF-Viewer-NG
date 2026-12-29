@@ -225,6 +225,17 @@ class DataTablesMixin:
                 )
             )
             self.applyFileInfoRows(rows, selectFiles=selFiles)
+            # fork(falbany) issue #71: the left status zone mirrors the
+            # header's populations (files/tests/sites) — guarded, and only
+            # for a connected database (an abandoned load must not feed
+            # the zone stale numbers, review-focus risk 5)
+            zone = getattr(self, "statusZone", None)
+            if zone is not None and self.data_interface.dbConnected:
+                zone.set_counts(
+                    self.data_interface.num_files,
+                    len(self.data_interface.completeTestList),
+                    len(self.data_interface.availableSites),
+                )
 
     def showEarlyFileInfo(self, payload: dict):
         """

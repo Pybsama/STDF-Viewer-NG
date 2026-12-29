@@ -88,6 +88,7 @@ def _holder(main_window_module, qapp, tests=None, heads=(1,)):
         # with an empty tab layout
         "_emptyStateMessage",
         "_insertEmptyStateIfNeeded",
+        "_statusZone",
     ):
         setattr(holder, name, MethodType(getattr(main_window_module.MyWindow, name), holder))
     return holder

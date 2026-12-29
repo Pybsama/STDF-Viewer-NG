@@ -31,6 +31,7 @@ from deps.SharedSrc import (
 )
 from deps.temperature import format_temperature_group
 from deps.ui.chart_empty_state import ChartEmptyState
+from deps.ui.status_zone import format_selection
 from deps.workspace import FILTERS_SHORTCUT, _shortcut_label
 
 
@@ -61,6 +62,12 @@ class ChartsTabsMixin:
         if wasActive and not getattr(self, "_fileLoading", False):
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
+
+    def _statusZone(self):
+        """The status zone when one is installed, else None (guarded —
+        every mixin→zone call goes through this; old holders lack the
+        attribute and must keep working, per the plan's global constraints)."""
+        return getattr(self, "statusZone", None)
 
     def _emptyStateMessage(self, tabType: tab, selTests: list) -> tuple:
         """The (title, hint) copy for an empty chart tab (issue #71, P7).
@@ -122,6 +129,14 @@ class ChartsTabsMixin:
         self._chartBuildCtx = ctx
         self._chartBuildTotal = len(items)
         self._chartBuildBuilt = 0
+        # fork(falbany) issue #71: wall-clock start for the "Render x.x s"
+        # label _finishChartBuild publishes (one measurement per batch)
+        self._chartBuildStart = time.perf_counter()
+        # fork(falbany) issue #71: name the phase — a bare percentage
+        # cannot tell "parsing" from "rendering charts"
+        setPhase = getattr(self.ui.loaderProgress, "set_phase", None)
+        if setPhase is not None:
+            setPhase(f"Building charts… {len(items)}/{len(items)}")
         self._updateChartBuildProgress()
         self.ui.loaderProgress.show()
         self.ui.stopLoadButton.setEnabled(True)
@@ -133,6 +148,11 @@ class ChartsTabsMixin:
         pct = (100.0 * self._chartBuildBuilt / total) if total else 0.0
         self.ui.loaderProgress.setValue(int(10000 * self._chartBuildBuilt / total) if total else 0)
         self.ui.loaderProgress.setFormat(f"{pct:.2f}%")
+        # fork(falbany) issue #71: keep the chip's phase label counting
+        # (guarded — a bare QProgressBar in old holders has no set_phase)
+        setPhase = getattr(self.ui.loaderProgress, "set_phase", None)
+        if setPhase is not None and total:
+            setPhase(f"Building charts… {self._chartBuildBuilt}/{total}")
 
     def _addChartToLayout(self, layout, chart):
         if isinstance(chart, QtWidgets.QGraphicsView):
@@ -198,6 +218,21 @@ class ChartsTabsMixin:
                 finishedLayout,
                 finishedCtx.get("tabType"),
                 finishedCtx.get("_selTests", []),
+            )
+        # fork(falbany) issue #71: publish the batch's wall time and the
+        # current selection. Only when a batch actually ran (finishedCtx
+        # is not None) — a Stop-cancelled batch must leave the previous
+        # render time visible (review-focus risk 3).
+        zone = self._statusZone()
+        if finishedCtx is not None and zone is not None:
+            start = getattr(self, "_chartBuildStart", None)
+            elapsed = time.perf_counter() - start if start is not None else 0.0
+            zone.set_render(elapsed)
+            zone.set_selection(
+                format_selection(
+                    finishedCtx.get("_selTests", []),
+                    finishedCtx.get("tabType") == tab.Wafer,
+                )
             )
         if not getattr(self, "_fileLoading", False):
             self.ui.loaderProgress.hide()
@@ -523,6 +558,12 @@ class ChartsTabsMixin:
         # fork(falbany) issue #46: build charts in timer slices so a large
         # selection never freezes the GUI (semantics unchanged)
         self._startChartBuild(tabLayout, product(selTests, selHeads), ctx)
+        # fork(falbany) issue #71: an empty selection starts no batch (the
+        # zero-work early return) — the pill still tracks the (empty)
+        # selection here, so it never shows a stale test after deselecting
+        zone = self._statusZone()
+        if zone is not None and not selTests:
+            zone.set_selection(format_selection([], tabType == tab.Wafer))
 
     def onSelect(self):
         """
@@ -662,4 +703,12 @@ class ChartsTabsMixin:
             self.clearCurrentTab(t)
         self.selectionTracker = {}
         self.fileMetaData = []
+        # fork(falbany) issue #71: the database is gone — the zone drops
+        # back to its pre-load state (guarded; old holders lack the zone)
+        zone = self._statusZone()
+        if zone is not None:
+            zone.set_load_state("idle")
+            zone.set_counts(None, None, None)
+            zone.set_selection(None)
+            zone.set_render(None)
         gc.collect()

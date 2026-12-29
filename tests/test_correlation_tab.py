@@ -397,6 +397,9 @@ def test_finish_build_refreshes_stats(main_window_module, corr_host):
     # issue #71: _finishChartBuild also reads the batch layout (None here
     # → the empty-state check short-circuits, exactly the hand-rolled state)
     host._chartBuildLayout = None
+    # issue #71: the zone guard resolves through the mixin helper — no
+    # zone on this hand-rolled host, matching test_stop's stub idiom
+    host._statusZone = lambda: None
     mod.MyWindow._finishChartBuild(host)
     assert calls == ["stats"]
     # a Trend batch must not touch the correlation stats

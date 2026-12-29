@@ -9,6 +9,8 @@ Spec: docs/superpowers/specs/2026-12-29-p7-states-feedback-design.md
 """
 
 import os
+from types import MethodType, SimpleNamespace
+from unittest.mock import MagicMock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -225,3 +227,230 @@ class TestP7StatusBarInstaller:
         assert win.ui.loaderProgress.percent_label_text() == "64%"
         win.ui.loaderProgress.show()
         win.ui.loaderProgress.hide()
+
+
+# ---------------------------------------------------------------------------
+# Task 7: the chart pipeline's render/pill/phase + data_tables counts,
+# driven through the batching holder with a recording statusZone stub
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def batching_module():
+    import importlib.util
+    from pathlib import Path
+
+    main_script = Path(__file__).resolve().parent.parent / "STDF-Viewer.py"
+    spec = importlib.util.spec_from_file_location("stdf_viewer_main_mod_p7t7", main_script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _recording_zone():
+    """statusZone stub that records every call (house SimpleNamespace idiom)."""
+    zone = SimpleNamespace(calls=[])
+
+    def _record(name):
+        def method(*args):
+            zone.calls.append((name, *args))
+
+        return method
+
+    zone.set_load_state = _record("set_load_state")
+    zone.set_counts = _record("set_counts")
+    zone.set_selection = _record("set_selection")
+    zone.set_render = _record("set_render")
+    return zone
+
+
+def _batch_holder(main_window_module, qapp, tests, gen_return):
+    """The batching holder + a statusZone stub. gen_return: a real widget
+    (charts land) or None (everything comes back empty)."""
+    from deps.SharedSrc import tab as _tab
+
+    holder = SimpleNamespace()
+    win = QtWidgets.QMainWindow()
+    holder._win = win
+    holder.currentTab = _tab.Trend
+    holder.tests = list(tests)
+    holder.calls = []
+    holder.statuses = []
+    holder._fileLoading = False
+    holder.CHART_BUILD_SLICE_MS = main_window_module.MyWindow.CHART_BUILD_SLICE_MS
+    progress = QtWidgets.QProgressBar(win)
+    progress.setMaximum(10000)
+    holder.ui = SimpleNamespace(
+        tabControl=SimpleNamespace(currentIndex=lambda: holder.currentTab),
+        loaderProgress=progress,
+        stopLoadButton=QtWidgets.QToolButton(win),
+    )
+    holder.tab_dict = {}
+    for t in _tab:
+        container = QtWidgets.QWidget(win)
+        layout = QtWidgets.QVBoxLayout(container)
+        holder.tab_dict[t] = {"layout": layout, "scroll": None}
+    holder.data_interface = MagicMock()
+    holder.data_interface.hasTemperatureSplit.return_value = False
+    holder.getCheckedSites = lambda: [-1]
+    holder.getCheckedHeads = lambda: [1]
+    holder.getCheckedFiles = lambda: [0]
+    holder.getCheckedTemperatures = lambda: []
+    holder._activeDutExclusion = lambda files: None
+    holder.isKeepAllRuns = lambda: False
+    holder.getSelectedTests = lambda: list(holder.tests)
+    holder.tr = lambda s: s
+    holder.statusBar = lambda: SimpleNamespace(showMessage=lambda *a: None)
+    holder.updateStatus = lambda msg, **kw: holder.statuses.append(msg)
+    holder.updateStatTableContent = lambda: None
+    holder.statusZone = _recording_zone()
+
+    def genPlot(testTuple, head, selectSites, tabType, selectFiles,
+                dut_exclusion=None, include_superseded=False, select_temps=None):
+        holder.calls.append((testTuple, head))
+        return gen_return() if callable(gen_return) else gen_return
+
+    holder.genPlot = genPlot
+    for name in (
+        "updateTabContent",
+        "clearCurrentTab",
+        "clearAllContents",
+        "_cancelChartBuild",
+        "_startChartBuild",
+        "_chartBuildSlice",
+        "_updateChartBuildProgress",
+        "_addChartToLayout",
+        "_finishChartBuild",
+        "_stopChartBuild",
+        "_emptyStateMessage",
+        "_insertEmptyStateIfNeeded",
+        "_statusZone",
+    ):
+        setattr(
+            holder,
+            name,
+            MethodType(getattr(main_window_module.MyWindow, name), holder),
+        )
+    return holder
+
+
+def _drain_build(qapp, holder):
+    for _ in range(300):
+        qapp.processEvents()
+        if not getattr(holder, "_chartBuildActive", False):
+            qapp.processEvents()
+            break
+
+
+class TestChartPipelineFeedback:
+    def test_render_and_selection_after_build(self, qapp, batching_module):
+        """A finished batch reports the wall time and the selection pill."""
+        holder = _batch_holder(
+            batching_module, qapp, [(1, 0, "T1"), (2, 0, "T2")], QtWidgets.QGraphicsView
+        )
+        holder.updateTabContent()
+        _drain_build(qapp, holder)
+        calls = dict(holder.statusZone.calls)
+        assert "set_render" in calls
+        assert calls["set_render"] >= 0.0
+        assert holder.statusZone.calls.count(("set_selection", "Selected: 2 tests")) == 1
+
+    def test_stop_keeps_render(self, qapp, batching_module):
+        """Stop with zero charts built must not report a render time —
+        the previous value stays visible (review-focus risk 3)."""
+        holder = _batch_holder(
+            batching_module, qapp, [(1, 0, "T1"), (2, 0, "T2")], QtWidgets.QGraphicsView
+        )
+        # start the batch, then stop it before any slice runs
+        holder.updateTabContent()
+        holder._stopChartBuild()
+        _drain_build(qapp, holder)
+        assert not any(name == "set_render" for name, _ in holder.statusZone.calls)
+
+    def test_chip_phase_during_build(self, qapp, batching_module):
+        """The guarded phase call site simply skips a bare QProgressBar —
+        old holders (and any pre-chip bar) keep working."""
+        holder = _batch_holder(
+            batching_module, qapp, [(1, 0, "T1"), (2, 0, "T2")], QtWidgets.QGraphicsView
+        )
+        holder.updateTabContent()
+        _drain_build(qapp, holder)
+        assert holder.calls  # the batch ran untouched
+
+    def test_chip_phase_real_facade_during_build(self, qapp, batching_module):
+        """With the LoadChip facade in place the phase label updates."""
+        from deps.ui.status_zone import LoadChip
+
+        holder = _batch_holder(
+            batching_module, qapp, [(1, 0, "T1"), (2, 0, "T2")], QtWidgets.QGraphicsView
+        )
+        chip = LoadChip(holder._win)
+        holder.ui.loaderProgress = chip
+        holder.updateTabContent()
+        assert holder.ui.loaderProgress.phase_label_text().startswith("Building charts…")
+        _drain_build(qapp, holder)
+
+    def test_clear_all_resets_the_zone(self, qapp, batching_module):
+        """clearAllContents (database drop) resets dot, counts, pill and
+        render to their pre-load state."""
+        from deps.SharedSrc import tab as _tab
+
+        holder = _batch_holder(batching_module, qapp, [], None)
+        holder.tab_dict = {}
+        for t in _tab:
+            container = QtWidgets.QWidget(holder._win)
+            layout = QtWidgets.QVBoxLayout(container)
+            holder.tab_dict[t] = {"layout": layout, "scroll": None}
+        holder.clearAllContents()
+        calls = holder.statusZone.calls
+        assert ("set_load_state", "idle") in calls
+        assert ("set_counts", None, None, None) in calls
+        assert ("set_selection", None) in calls
+        assert ("set_render", None) in calls
+
+
+class TestFileHeaderCounts:
+    def test_counts_from_file_header(self, qapp, batching_module):
+        """updateFileHeader feeds the zone the same populations the File
+        Info header shows (review-focus risk 5: guarded when disconnected)."""
+        holder = _batch_holder(batching_module, qapp, [], None)
+        holder.statusZone.calls.clear()
+        # spec=DataInterface so the isinstance guard inside updateFileHeader
+        # passes (mock __class__ trick, house-idiom)
+        from deps.DataInterface import DataInterface as _DI
+
+        di = MagicMock(spec=_DI)
+        di.dbConnected = True
+        di.num_files = 2
+        di.completeTestList = list(range(10))
+        di.availableSites = [0, 1, 3, 7]
+        di.getFileMetaData.return_value = []
+        holder.data_interface = di
+        holder.getCheckedFiles = lambda: []
+        holder._activeDutExclusion = lambda f: None
+        holder._activeResultExclusion = lambda f: None
+        holder._activeManualExclusion = lambda f: None
+        holder.isKeepAllRuns = lambda: False
+        holder.applyFileInfoRows = lambda rows, **kw: None
+        # bind the real method onto the holder
+        import types as _types
+
+        holder.updateFileHeader = _types.MethodType(
+            batching_module.MyWindow.updateFileHeader, holder
+        )
+        holder.updateFileHeader()
+        assert ("set_counts", 2, 10, 4) in holder.statusZone.calls
+
+    def test_disconnected_header_touches_no_zone(self, qapp, batching_module):
+        """A disconnected interface (abandoned load path) must not feed
+        the zone — review-focus risk 5."""
+        holder = _batch_holder(batching_module, qapp, [], None)
+        holder.statusZone.calls.clear()
+        holder.data_interface = None
+        import types as _types
+
+        holder.updateFileHeader = _types.MethodType(
+            batching_module.MyWindow.updateFileHeader, holder
+        )
+        holder.updateFileHeader()  # must not raise
+        assert not any(name == "set_counts" for name, _ in holder.statusZone.calls)

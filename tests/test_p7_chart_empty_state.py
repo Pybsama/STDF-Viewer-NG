@@ -105,6 +105,7 @@ def _empty_holder(main_window_module, qapp, tests=None, current_tab=None):
         "_finishChartBuild",
         "_emptyStateMessage",
         "_insertEmptyStateIfNeeded",
+        "_statusZone",
     ):
         method = getattr(main_window_module.MyWindow, name, None)
         if method is not None:
