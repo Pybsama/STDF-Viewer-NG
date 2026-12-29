@@ -515,6 +515,14 @@ class ChartsTabsMixin:
             self.proxyModel_tmodel_dut.setSelectedFiles(selFiles)
             self.proxyModel_tmodel_dut.setExcludedDuts(excl)
             self.updateTestDataTable()
+            # fork(falbany) issue #71: this branch returns before the
+            # chart-build path that refreshes the selection pill — update
+            # it here so selecting tests while browsing the Detailed-Info
+            # tables still reads (live-use fix 2026-12-29; Info is never
+            # the wafer tab)
+            zone = self._statusZone()
+            if zone is not None:
+                zone.set_selection(format_selection(self.getSelectedTests(), False))
             return
 
         # get selected tests

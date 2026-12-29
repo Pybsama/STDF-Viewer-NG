@@ -303,6 +303,10 @@ def _batch_holder(main_window_module, qapp, tests, gen_return):
     holder.statusBar = lambda: SimpleNamespace(showMessage=lambda *a: None)
     holder.updateStatus = lambda msg, **kw: holder.statuses.append(msg)
     holder.updateStatTableContent = lambda: None
+    holder.updateTestDataTable = lambda: None
+    # the Info branch of updateTabContent touches the dut-summary models
+    holder.tmodel_dut = MagicMock()
+    holder.proxyModel_tmodel_dut = MagicMock()
     holder.statusZone = _recording_zone()
 
     def genPlot(testTuple, head, selectSites, tabType, selectFiles,
@@ -517,3 +521,32 @@ class TestLiveUseFixes:
             chip.geometry().x(), win.ui.stopLoadButton.geometry().x()
         )
         assert chip.geometry().right() <= win.width()
+
+
+# ---------------------------------------------------------------------------
+# Live-use fix (user report 2026-12-29 #2): selecting tests on the
+# Detailed-Info tab never refreshed the pill — the Info branch of
+# updateTabContent returns before the chart-build path that updates it
+# ---------------------------------------------------------------------------
+
+
+class TestInfoTabPill:
+    def test_info_tab_selection_updates_pill(self, qapp, batching_module):
+        """A selection change on the Info tab must still refresh the pill."""
+        from deps.SharedSrc import tab as _tab
+
+        holder = _batch_holder(
+            batching_module, qapp, [(1136, 0, "N_P_SINK_V_T25C")], QtWidgets.QGraphicsView
+        )
+        holder.currentTab = _tab.Info
+        holder.updateTabContent()
+        assert ("set_selection", "Selected: 1136 · N_P_SINK_V_T25C") in holder.statusZone.calls
+
+    def test_info_tab_empty_selection_resets_pill(self, qapp, batching_module):
+        """Deselecting everything on the Info tab must reset the pill."""
+        from deps.SharedSrc import tab as _tab
+
+        holder = _batch_holder(batching_module, qapp, [], QtWidgets.QGraphicsView)
+        holder.currentTab = _tab.Info
+        holder.updateTabContent()
+        assert ("set_selection", None) in holder.statusZone.calls
