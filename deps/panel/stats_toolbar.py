@@ -286,18 +286,13 @@ class StatsToolbarController(QtCore.QObject):
             self.table.setColumnWidth(0, target)
 
     def eventFilter(self, obj, event):
-        """Viewport resizes re-anchor the rail; PaletteChange re-renders the
-        glyphs so the ink always matches the active theme. Teardown fires
-        events through this filter while the wrapped table is dying — the
-        RuntimeError guard keeps destruction quiet."""
+        """Table resizes re-fit the first column; PaletteChange re-renders
+        the glyphs so the ink always matches the active theme. Teardown
+        fires events through this filter while the wrapped table is dying —
+        the RuntimeError guard keeps destruction quiet."""
         try:
             event_type = event.type()
-            if event_type == QtCore.QEvent.Type.Resize and obj in (  # pylint: disable=no-member
-                self.table,
-                self.table.viewport(),
-                self.table.horizontalHeader(),
-            ):
-                self._reposition_rail()
+            if obj is self.table and event_type == QtCore.QEvent.Type.Resize:  # pylint: disable=no-member
                 self.fit_first_column()
             elif event_type == QtCore.QEvent.Type.PaletteChange:  # pylint: disable=no-member
                 self.apply_icons()

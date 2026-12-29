@@ -512,6 +512,13 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
     assert container.layout().itemAt(1).widget() is ui.dataTable
     assert ctl.copy_btn.parentWidget() is ctl.rail
     assert not ui.dataTable.showGrid()
+    # drive the SHOW/RESIZE path: the controller's eventFilter runs here —
+    # a stale handler crashed the app at launch (the _reposition_rail crash)
+    win.resize(1200, 800)
+    win.show()
+    qapp.processEvents()
+    assert ctl.rail.pos().x() == 0
+    assert ctl.rail.width() == 30
     assert ui.dataTable.horizontalHeader().stretchLastSection() is False
     # the rail is an overlay — it propagates no minimum size, so the table
     # carries the dock-height floor (user report: the dock clipped the rail)
