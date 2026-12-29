@@ -431,6 +431,33 @@ def style_main_window(window) -> None:
     window.setStyleSheet(window.styleSheet() + MAIN_WINDOW_QSS)
 
 
+def style_chart_tabs(window) -> None:
+    """Replace the generated chart-tab scroll areas' hardcoded white with
+    palette-driven rules (issue #71, live-use fix 2026-12-29).
+
+    The generated form pins ``background-color: white`` on the six chart
+    scroll areas (``scrollArea_trend`` & siblings). A widget-level
+    stylesheet beats every ancestor rule, so even with the themed empty
+    state in place the empty chart field stayed glaring white in dark
+    mode — the widget-level pin must be replaced on the widgets
+    themselves. The generated form stays untouched (fork convention, the
+    same pattern as ``style_toolbox``): the replacement happens here at
+    runtime, ``palette(window)``-driven so
+    ``_refresh_stylesheet_widgets`` re-resolves it on a live theme
+    switch. Charts keep their own canvases (pg ``background='w'`` until
+    issue #51); this themes the page around them and, with it, the
+    ``ChartEmptyState`` surface.
+    """
+    for entry in getattr(window, "tab_dict", {}).values():
+        scroll = entry.get("scroll") if isinstance(entry, dict) else None
+        if scroll is None:
+            continue
+        scroll.setStyleSheet(
+            "QScrollArea { background: palette(window); }"
+            " QScrollArea > QWidget > QWidget { background: palette(window); }"
+        )
+
+
 def _windows_mode() -> str:
     if winreg is None:  # pragma: no cover — only on non-Windows with win32 forced
         return "Light"

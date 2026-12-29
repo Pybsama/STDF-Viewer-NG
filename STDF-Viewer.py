@@ -67,6 +67,7 @@ from deps.SharedSrc import (
 from deps.StdLoader import StdfLoader
 from deps.theme import (
     apply_saved_theme,
+    style_chart_tabs,
     style_main_window,
     style_toolbox,
 )  # fork(falbany): issue #22 — light/dark theme selection
@@ -407,6 +408,10 @@ class MyWindow(FiltersPanelMixin, ChartsTabsMixin, StatsPanelMixin, DataTablesMi
                 "layout": self.ui.verticalLayout_correlation,
             },
         }
+        # fork(falbany) issue #71: the generated form pins white on these
+        # scroll areas — palette-driven replacement so the empty state (and
+        # the whole chart page) follows the theme instead of glaring in dark
+        style_chart_tabs(self)
         # init callback for UI component
         self.ui.tabControl.currentChanged.connect(self.onSelect)
         self.ui.infoBox.currentChanged.connect(self.updateTestDataTable)

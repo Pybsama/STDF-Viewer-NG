@@ -228,3 +228,59 @@ def test_paints_nonblank_in_both_palettes(qapp):
 
 
 from deps.ui.chart_empty_state import ChartEmptyState  # noqa: E402  (after env setup)
+
+# ---------------------------------------------------------------------------
+# Live-use fix #4 (user report, screenshot): the generated form pins
+# "background-color: white" on the six chart scroll areas — a widget-level
+# stylesheet beats every ancestor rule, so the empty state sat on a glaring
+# white field in dark mode. Runtime fork code must replace it.
+# ---------------------------------------------------------------------------
+
+
+class TestChartTabPageTheme:
+    def test_chart_tab_page_is_dark_in_dark_mode(self, qapp):
+        """style_chart_tabs replaces the form's white pin with
+        palette(window); under the dark palette the page grabs dark."""
+        from deps.theme import apply_theme, style_chart_tabs
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        win.ui = ui
+        win.tab_dict = {
+            "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
+        }
+        style_chart_tabs(win)
+        try:
+            apply_theme(qapp, "Dark")
+            win.resize(300, 200)
+            win.show()
+            qapp.processEvents()
+            c = ui.scrollArea_trend.grab().toImage().pixelColor(3, 3)
+            rgb = (c.red(), c.green(), c.blue())
+            assert rgb != (255, 255, 255), "chart tab page still white in dark mode"
+            assert sum(rgb) < 200, f"chart tab page not dark: {rgb}"
+        finally:
+            apply_theme(qapp, "Light")
+            win.close()
+            win.deleteLater()
+
+    def test_scroll_area_stylesheet_no_longer_pins_white(self, qapp):
+        """The replacement drops the literal 'white' pin (palette-driven
+        rules re-resolve on a live theme switch)."""
+        from deps.theme import style_chart_tabs
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        win.ui = ui
+        win.tab_dict = {
+            "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
+        }
+        assert "white" in ui.scrollArea_trend.styleSheet()  # the form's pin
+        style_chart_tabs(win)
+        assert "white" not in ui.scrollArea_trend.styleSheet()
+        assert "palette(window)" in ui.scrollArea_trend.styleSheet()
+        win.deleteLater()
