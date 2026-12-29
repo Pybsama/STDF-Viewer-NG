@@ -456,14 +456,20 @@ def style_chart_tabs(window) -> None:
         # corners over a palette(window) surface with a palette(mid)
         # hairline. Qt paints a QAbstractScrollArea's own QSS background
         # as a SQUARE viewport palette fill (it would square off the
-        # corners), so the frame carries border+radius only and the
-        # VIEWPORT (a plain widget — QSS clips its background to its own
-        # radius) paints the surface. Charts and the empty state sit
-        # inset by the layout margins.
+        # corners), so the frame is borderless and the VIEWPORT (a plain
+        # widget — QSS clips its background to its own radius) carries the
+        # single 1px hairline + surface; a border on both layers read as
+        # one bold doubled line (live-use fix 2026-12-29). Scrollbars opt
+        # out (app QSS styles the handle). The chart views' own viewports
+        # become the white rounded CARD: pyqtgraph's canvas brush is
+        # transparent (see GraphicViewWithMenu), so rendered charts keep
+        # the rounded corners instead of squaring them off.
         scroll.setStyleSheet(
-            "QScrollArea { background: transparent;"
-            " border: 1px solid palette(mid); border-radius: 8px; }"
+            "QScrollArea { background: transparent; border: none; }"
             " QScrollArea > QWidget { background: palette(window);"
+            " border: 1px solid palette(mid); border-radius: 7px; }"
+            " QScrollArea > QScrollBar { background: transparent; border: none; }"
+            " QScrollArea GraphicViewWithMenu > QWidget { background: white;"
             " border-radius: 7px; }"
         )
 

@@ -285,8 +285,10 @@ class TestChartTabPageTheme:
             win.deleteLater()
 
     def test_scroll_area_stylesheet_no_longer_pins_white(self, qapp):
-        """The replacement drops the literal 'white' pin (palette-driven
-        rules re-resolve on a live theme switch)."""
+        """The replacement drops the FORM's white pin (palette-driven rules
+        re-resolve on a live theme switch). A literal white remains only in
+        the chart-card rule — charts keep their own canvas (issue #51),
+        and that white is deliberate."""
         from deps.theme import style_chart_tabs
         from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
 
@@ -297,10 +299,11 @@ class TestChartTabPageTheme:
         win.tab_dict = {
             "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
         }
-        assert "white" in ui.scrollArea_trend.styleSheet()  # the form's pin
+        assert "background-color: white" in ui.scrollArea_trend.styleSheet()  # form pin
         style_chart_tabs(win)
-        assert "white" not in ui.scrollArea_trend.styleSheet()
-        assert "palette(window)" in ui.scrollArea_trend.styleSheet()
+        qss = ui.scrollArea_trend.styleSheet()
+        assert "background-color: white" not in qss  # the form's pin is gone
+        assert "palette(window)" in qss
         win.deleteLater()
 
 
@@ -369,3 +372,59 @@ class TestChartAreaRounded:
             _refresh_stylesheet_widgets(qapp)
             win.close()
             win.deleteLater()
+
+
+# ---------------------------------------------------------------------------
+# Live-use fix #6 (user request): single thin hairline (the frame border +
+# viewport surface edge read as one bold doubled line) and the chart canvases
+# themselves rounded — pyqtgraph's opaque brush paints square corners over
+# the panel, so the canvas goes transparent and the rounded card surface
+# shows through (exports render the scene → PNGs composite on white sheets)
+# ---------------------------------------------------------------------------
+
+
+class TestSingleHairlineAndChartCards:
+    def test_frame_borderless_single_viewport_hairline(self, qapp):
+        """The frame carries no border; exactly one 1px hairline lives on
+        the viewport — thin like every other border in the app."""
+        from deps.theme import style_chart_tabs
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        win.ui = ui
+        win.tab_dict = {
+            "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
+        }
+        style_chart_tabs(win)
+        qss = ui.scrollArea_trend.styleSheet()
+        assert "border: none" in qss  # frame borderless
+        assert qss.count("border: 1px solid palette(mid)") == 1  # one hairline
+
+    def test_chart_views_get_the_card_rule(self, qapp):
+        """The stylesheet rounds the chart viewports (white card, 7px) so
+        rendered charts keep the panel's rounded corners."""
+        from deps.theme import style_chart_tabs
+        from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        win.ui = ui
+        win.tab_dict = {
+            "trend": {"scroll": ui.scrollArea_trend, "layout": ui.verticalLayout_trend},
+        }
+        style_chart_tabs(win)
+        qss = ui.scrollArea_trend.styleSheet()
+        assert "QScrollArea GraphicViewWithMenu > QWidget" in qss
+        assert "background: white" in qss
+
+    def test_chart_canvas_brush_is_transparent(self, qapp):
+        """pyqtgraph's own canvas brush must not paint — it fills square
+        corners over the rounded panel."""
+        from deps.ChartWidgets import TrendChart
+
+        c = TrendChart()
+        assert c.backgroundBrush().color().alpha() == 0
+        c.deleteLater()
