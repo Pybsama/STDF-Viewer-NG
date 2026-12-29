@@ -454,3 +454,66 @@ class TestFileHeaderCounts:
         )
         holder.updateFileHeader()  # must not raise
         assert not any(name == "set_counts" for name, _ in holder.statusZone.calls)
+
+
+# ---------------------------------------------------------------------------
+# Live-use fixes (user report 2026-12-29): Bin's fake selection crashed the
+# pill ("expected 3, got 0"), and QStatusBarLayout right-clusters the zone
+# (never grows it into the left space) — the bar re-asserts the zone's
+# geometry so it hugs the window's left edge
+# ---------------------------------------------------------------------------
+
+
+class TestLiveUseFixes:
+    def test_bin_fake_selection_is_no_selection(self):
+        """Bin tab fakes selTests = [''] — a bare string is not a selection;
+        format_selection must return None, not raise unpacking it."""
+        assert format_selection([""], False) is None
+
+    def test_bin_tab_build_does_not_raise(self, qapp, batching_module):
+        """End-to-end: a Bin-tab build with the fake selection must finish
+        without the ValueError the user hit clicking Bin Summary."""
+        from deps.SharedSrc import tab as _tab
+
+        holder = _batch_holder(batching_module, qapp, [""], QtWidgets.QGraphicsView)
+        holder.currentTab = _tab.Bin
+        holder.updateTabContent()
+        _drain_build(qapp, holder)
+        # the empty-string fake is not a selection: the pill resets
+        assert ("set_selection", None) in holder.statusZone.calls
+
+    def test_zone_hugs_window_left(self, qapp, form_window):
+        """QStatusBarLayout right-packs permanent widgets — the bar must
+        re-assert the zone's geometry so it starts at the window's left
+        edge (user report: zone sat mid-bar)."""
+        from deps.ui.status_zone import install_status_feedback
+
+        win, _ui = form_window
+        zone = install_status_feedback(win)
+        win.resize(1200, 700)
+        win.show()
+        qapp.processEvents()
+        assert zone.geometry().left() <= 8, zone.geometry()
+        # the right cluster keeps its space: the zone ends before the stop
+        # button (the leftmost VISIBLE other while the chip is hidden)
+        assert zone.geometry().right() < win.ui.stopLoadButton.geometry().x()
+
+    def test_chip_appearance_shrinks_the_zone(self, qapp, form_window):
+        """When the chip shows mid-load it must not clip: the re-flow on
+        LayoutRequest bounds the zone to the chip's left edge."""
+        from deps.ui.status_zone import install_status_feedback
+
+        win, _ui = form_window
+        zone = install_status_feedback(win)
+        win.resize(1200, 700)
+        win.show()
+        qapp.processEvents()
+        chip = win.ui.loaderProgress
+        chip.set_phase("Loading 3 files…")
+        chip.setValue(6400)
+        chip.show()
+        qapp.processEvents()
+        assert zone.geometry().right() < min(
+            chip.geometry().x(), win.ui.stopLoadButton.geometry().x()
+        )
+        assert chip.geometry().right() <= win.width()

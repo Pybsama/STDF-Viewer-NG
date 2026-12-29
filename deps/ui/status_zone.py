@@ -191,8 +191,14 @@ def format_selection(tests: list, is_wafer: bool):
     """
     if not tests:
         return None
+    first = tests[0]
+    if not (isinstance(first, tuple) and len(first) == 3):
+        # the Bin tab fakes selTests = [""] (its chart is test-less); a
+        # bare string is not a selection — the pill shows "No selection"
+        # rather than raising on the unpack (live-use fix 2026-12-29)
+        return None
     if len(tests) == 1:
-        num, _pmr, name = tests[0]
+        num, _pmr, name = first
         if is_wafer:
             return f"Selected: {name}"
         composed = f"Selected: {num} · {name}"
@@ -420,17 +426,33 @@ class StatusContextZone(QtWidgets.QWidget):
 
 
 class P7StatusBar(QtWidgets.QStatusBar):
-    """QStatusBar whose only override routes messages into the zone.
+    """QStatusBar routing messages into the zone and pinning it to the left.
 
-    Why a subclass: with the zone composite occupying permanent index 0
-    (starting at x=0), the native message rect is empty — anything the
-    native path paints would be invisible. Rather than lose the
-    ``showMessage`` API that every existing caller uses (``updateStatus``,
-    ``updateLoadStatus``, ``pollIndexStatus``, ...), the two message
-    methods forward into the zone's transient label, replicating the
-    native timeout semantics (0 = sticky). Native paint, sizing-hint and
-    resize behavior stay stock.
+    Why a subclass: two native-layout facts force it.
+
+    1. With the zone composite occupying permanent index 0 (starting at
+       x=0), the native message rect is empty — anything the native path
+       paints would be invisible. Rather than lose the ``showMessage`` API
+       every existing caller uses (``updateStatus``, ``updateLoadStatus``,
+       ``pollIndexStatus``, ...), the two message methods forward into the
+       zone's transient label, replicating the native timeout semantics
+       (0 = sticky).
+
+    2. ``QStatusBarLayout`` right-clusters permanent widgets at their
+       sizeHint and ignores size policies — an Expanding composite still
+       sits mid-bar with bare background to its left (live-use finding
+       2026-12-29). Fighting it with widths only moves the problem (a
+       fixed-width zone is still right-packed). So after every layout
+       pass we re-assert the composite's geometry directly: pinned
+       ``LEFT_INSET`` px from the window's left edge, spanning everything
+       left of the visible chip/stop cluster. The native packing of the
+       OTHERS is left untouched — only the zone's rect is overridden.
     """
+
+    # the zone's left inset and the gap before the right cluster (px)
+    LEFT_INSET = 2
+    RIGHT_GAP = 6
+    MIN_ZONE_WIDTH = 120
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -441,8 +463,50 @@ class P7StatusBar(QtWidgets.QStatusBar):
         """Attach the composite this bar routes messages into."""
         self._zone = zone
 
+    def event(self, e) -> bool:
+        """Re-assert the zone's rect after each native layout pass.
+
+        The geometry override must run AFTER QWidget::event activates the
+        layout (fresh chip/stop geometry), hence the post-super hook.
+        """
+        result = super().event(e)
+        if e.type() == QtCore.QEvent.Type.LayoutRequest:  # pylint: disable=no-member
+            self.reflowZone()
+        return result
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 — Qt signature
+        """Re-flow on bar resize (widths change, the pin must follow)."""
+        super().resizeEvent(event)
+        self.reflowZone()
+
+    def reflowZone(self) -> None:
+        """Pin the composite from the window's left edge to the right cluster.
+
+        The leftmost VISIBLE other permanent widget (the chip while
+        loading, otherwise the stop button) bounds the zone's right edge,
+        so the cluster's space stays stable and the chip never clips when
+        it appears mid-load.
+        """
+        if self._zone is None:
+            return
+        visible = [
+            w.geometry().x()
+            for w in self._permanentWidgets[1:]
+            if w.isVisibleTo(self)
+        ]
+        if visible:
+            width = min(visible) - self.RIGHT_GAP - self.LEFT_INSET
+        else:
+            width = self.width() - self.LEFT_INSET * 2
+        self._zone.setGeometry(
+            self.LEFT_INSET,
+            self._zone.geometry().y(),
+            max(width, self.MIN_ZONE_WIDTH),
+            max(self.height() - 4, 10),
+        )
+
     def showMessage(self, text: str, timeout: int = 0) -> None:  # noqa: N802 — Qt signature
-        """Native signature, zone-routed: text lands in the middle label."""
+        """Native signature, zone-routed: text lands in the middle label."""""
         if self._zone is not None:
             self._zone.show_transient(text, timeout)
 
@@ -500,6 +564,11 @@ def install_status_feedback(window) -> "StatusContextZone":
     # 5. the rescued stop button returns to the bar
     newBar.addPermanentWidget(stopButton)
     newBar.trackPermanentWidget(stopButton)
+
+    # 6. pin the composite to the window's left edge (see P7StatusBar, fact
+    # 2): the native layout right-packs it at its sizeHint, so an explicit
+    # reflow runs here — then every LayoutRequest/resize re-asserts it
+    newBar.reflowZone()
 
     window.statusZone = zone
     return zone
