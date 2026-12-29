@@ -200,12 +200,7 @@ class StatsIdentityDelegate(StyleDelegateForTable_List):
     fonts derived from the rect height (user report — point-size fonts at
     large app-font settings overflowed the 34 px row and collided with the
     next row), the layout is vertically centred, and the paint is clipped
-    to the cell. ``left_inset`` clears the in-viewport stats rail (E ruling,
-    issue #70)."""
-
-    def __init__(self, parent, left_inset: int = 0):
-        super().__init__(parent)
-        self.left_inset = left_inset
+    to the cell."""
 
     def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
         opt = _paintCellBackdrop(self, painter, option, index)
@@ -226,7 +221,7 @@ class StatsIdentityDelegate(StyleDelegateForTable_List):
         fm2 = QtGui.QFontMetrics(small)
 
         elide = Qt.TextElideMode.ElideRight
-        rect = opt.rect.adjusted(8 + self.left_inset, 0, -8, 0)
+        rect = opt.rect.adjusted(8, 0, -8, 0)
         text1 = fm1.elidedText(line1, elide, rect.width())
         text2 = fm2.elidedText(line2, elide, rect.width())
 

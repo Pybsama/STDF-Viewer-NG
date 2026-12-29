@@ -160,11 +160,12 @@ def _glyph_pixmap(kind: str, color: QtGui.QColor) -> QtGui.QPixmap:
 
 
 class StatsToolbarController(QtCore.QObject):
-    """Behaviour + the left vertical rail behind the stats table (issue #70,
-    E ruling 2026-12-28): the old toolbar strip is gone — the rail lives
-    INSIDE the table's viewport (badge on top, copy/export/chooser/density
-    below), re-anchors on viewport resizes and re-renders its glyphs on
-    PaletteChange so the ink always matches the active theme.
+    """Behaviour + the left vertical rail beside the stats table (issue #70,
+    E ruling round 2 — layout-sidebar design): the rail is a real layout
+    COLUMN left of the table — header and rows start right of it, nothing
+    overlays or scrolls under it, and the container layout manages its
+    height. Its glyphs re-render on PaletteChange so the ink always matches
+    the active theme.
 
     ``hidden_map`` is session-scoped and keyed by RAW header name — column
     indexes shift between PTR/MPR/FTR header sets, names do not."""
@@ -177,11 +178,9 @@ class StatsToolbarController(QtCore.QObject):
         self.table = tableView
 
         # --- the rail (runtime-built; the form no longer carries chrome) ---
-        # user report: a viewport CHILD is translated by QWidget::scroll on
-        # every scrollContentsBy — the rail must live on the TABLE itself,
-        # outside the scrollable area
-        self.rail = QtWidgets.QWidget(tableView)
+        self.rail = QtWidgets.QWidget()
         self.rail.setObjectName("stats_rail")
+        self.rail.setFixedWidth(self.RAIL_WIDTH)
         self.rail.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground)  # pylint: disable=no-member
         rail_layout = QtWidgets.QVBoxLayout(self.rail)
         rail_layout.setContentsMargins(4, 8, 4, 8)
@@ -227,17 +226,40 @@ class StatsToolbarController(QtCore.QObject):
         )
         self.retranslate()
         self.apply_icons()
-        self._reposition_rail()
-        # the rail is an overlay: it propagates no minimum size to the
-        # layout, so the table carries the floor — the dock then opens (and
-        # stops shrinking) tall enough to show the whole rail
+        self._embed_sidebar(tableView)
+        # the rail is a layout column: it propagates no minimum size to the
+        # outer layout, so the table carries the floor — the dock then opens
+        # (and stops shrinking) tall enough to show the whole rail
         self.table.setMinimumHeight(
             self.table.horizontalHeader().height() + self.rail.sizeHint().height() + 34
         )
         self._col0_content_fit = 0
-        self.table.viewport().installEventFilter(self)
         self.table.installEventFilter(self)
-        self.table.horizontalHeader().installEventFilter(self)
+
+    def _embed_sidebar(self, tableView):
+        """Wrap the table in a container holding [rail | table] and swap the
+        container into the table's parent layout at the table's old
+        position. Bare tables (tests) without a parent layout keep the
+        container as their new parent."""
+        # capture the parent layout BEFORE the table is re-parented into
+        # the container — afterwards parentWidget().layout() is the
+        # container's own embed layout
+        old_parent = tableView.parentWidget()
+        old_layout = old_parent.layout() if old_parent is not None else None
+        old_idx = old_layout.indexOf(tableView) if old_layout is not None else -1
+        container = QtWidgets.QWidget()
+        container.setObjectName("stats_table_container")
+        # hold the reference: a parentless container is Python-owned and the
+        # GC would take its children (rail + table) with it at return
+        self.sidebar_container = container
+        embed = QtWidgets.QHBoxLayout(container)
+        embed.setContentsMargins(0, 0, 0, 0)
+        embed.setSpacing(0)
+        embed.addWidget(self.rail)
+        embed.addWidget(tableView)
+        if old_layout is not None:
+            old_layout.removeWidget(tableView)
+            old_layout.insertWidget(old_idx, container)
 
     FIRST_COLUMN_MIN_WIDTH = 260
 
@@ -262,15 +284,6 @@ class StatsToolbarController(QtCore.QObject):
         target = max(fit0, viewport_w - others)
         if self.table.columnWidth(0) != target:
             self.table.setColumnWidth(0, target)
-
-    def _reposition_rail(self):
-        """Anchor the rail beside the data area: below the horizontal
-        header, spanning the viewport's height, at the table's left edge
-        (the vertical header is hidden on every tab)."""
-        self.rail.setFixedHeight(self.table.viewport().height())
-        self.rail.setFixedWidth(self.RAIL_WIDTH)
-        self.rail.move(0, self.table.horizontalHeader().height())
-        self.rail.raise_()
 
     def eventFilter(self, obj, event):
         """Viewport resizes re-anchor the rail; PaletteChange re-renders the

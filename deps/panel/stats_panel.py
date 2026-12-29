@@ -11,7 +11,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QHeaderView
 
 from deps.customizedQtClass import StatsCpkDelegate, StatsIdentityDelegate
-from deps.panel.stats_toolbar import StatsToolbarController, bw_bare_table
+from deps.panel.stats_toolbar import bw_bare_table
 from deps.SharedSrc import getSetting, parseTestString, tab
 
 # issue #70: data columns that right-align and sort numerically, matched by
@@ -78,9 +78,7 @@ class StatsPanelMixin:
         self._clearStatsColumnDelegates()
         # keep Python references — the view does not own these delegates and
         # an unreferenced one is deleted by sip mid-layout (segfault source)
-        self._identity_delegate = StatsIdentityDelegate(
-            table, left_inset=StatsToolbarController.RAIL_WIDTH
-        )
+        self._identity_delegate = StatsIdentityDelegate(table)
         table.setItemDelegateForColumn(0, self._identity_delegate)
         self._chip_cols = [HHeader.index("Cp") + 1, HHeader.index("Cpk") + 1]
         for col in self._chip_cols:
@@ -139,9 +137,7 @@ class StatsPanelMixin:
         verticalHeader.setVisible(False)  # identity column replaces it
         verticalHeader.setDefaultSectionSize(self.stats_toolbar_ctl.row_height())
         verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)  # pylint: disable=no-member
-        self._identity_delegate = StatsIdentityDelegate(
-            table, left_inset=StatsToolbarController.RAIL_WIDTH
-        )
+        self._identity_delegate = StatsIdentityDelegate(table)
         table.setItemDelegateForColumn(0, self._identity_delegate)
         self.stats_toolbar_ctl.rail.setVisible(True)
         self.stats_toolbar_ctl.setRowCount(self.bwmodel.rowCount())

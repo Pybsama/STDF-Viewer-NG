@@ -453,31 +453,26 @@ def test_icons_recolor_on_theme_change(qapp):
 
 
 # ---------------------------------------------------------------------------
-# E ruling: the toolbar becomes a left vertical rail inside the viewport.
+# E ruling round 2 (B): the rail is a layout column left of the table.
 # ---------------------------------------------------------------------------
 
 
-def test_rail_builds_and_anchors_left(qapp):
+def test_rail_is_a_layout_column_left_of_the_table(qapp):
+    """E ruling round 2 (B): the rail is a real layout column — the
+    container holds [rail, table], so header AND rows start right of it
+    and nothing overlays the table."""
     ctl, table = _controller(qapp)
     table.resize(400, 200)
     table.show()
     qapp.processEvents()
     rail = ctl.rail
-    assert rail.parentWidget() is table  # outside the scrollable area
-    assert not rail.isHidden()
+    container = rail.parentWidget()
+    assert container is not table and container is not table.viewport()
     assert rail.width() == StatsToolbarController.RAIL_WIDTH == 30
     assert rail.pos().x() == 0
-    assert rail.height() == table.viewport().height()
-
-
-def test_rail_follows_viewport_resize(qapp):
-    ctl, table = _controller(qapp)
-    table.resize(400, 200)
-    table.show()
-    qapp.processEvents()
-    table.resize(400, 320)
-    qapp.processEvents()
-    assert ctl.rail.height() == table.viewport().height()
+    layout = container.layout()
+    assert layout.itemAt(0).widget() is rail
+    assert layout.itemAt(1).widget() is table
 
 
 def test_rail_badge_counts_and_buttons_exist(qapp):
@@ -487,30 +482,6 @@ def test_rail_badge_counts_and_buttons_exist(qapp):
     for attr in ("copy_btn", "export_btn", "columns_btn", "density_btn"):
         btn = getattr(ctl, attr)
         assert btn.parentWidget() is ctl.rail
-
-
-def test_identity_delegate_indents_under_rail(qapp):
-    """The identity text must clear the 30 px rail: leftmost ink starts
-    right of the inset."""
-    from deps.customizedQtClass import StatsIdentityDelegate
-
-    m = _toolbar_model()
-    img = QImage(220, 60, QImage.Format_ARGB32)
-    img.fill(0xFF00FF)
-    opt = QtWidgets.QStyleOptionViewItem()
-    opt.rect = QtCore.QRect(0, 0, 220, 34)
-    opt.font = QtGui.QFont("Menlo", 10)
-    opt.palette = QtGui.QPalette()
-    opt.state = QtWidgets.QStyle.StateFlag.State_Enabled
-    opt.widget = None
-    painter = QPainter(img)
-    StatsIdentityDelegate(qapp, left_inset=30).paint(painter, opt, m.index(0, 0))
-    painter.end()
-    ink_xs = [
-        x for x in range(220)
-        if any(img.pixelColor(x, y).rgba() != 0xFF00FF for y in range(30))
-    ]
-    assert ink_xs and min(ink_xs) >= 31, "identity text must clear the rail"
 
 
 def test_init_datatable_smoke_runs_against_the_real_form(qapp):
@@ -534,7 +505,11 @@ def test_init_datatable_smoke_runs_against_the_real_form(qapp):
     DataTablesMixin.init_DataTable(host)
 
     ctl = host.stats_toolbar_ctl
-    assert ctl.rail.parentWidget() is ui.dataTable
+    container = ctl.rail.parentWidget()
+    assert container is not ui.dataTable
+    assert ui.verticalLayout_2.itemAt(0).widget() is container
+    assert container.layout().itemAt(0).widget() is ctl.rail
+    assert container.layout().itemAt(1).widget() is ui.dataTable
     assert ctl.copy_btn.parentWidget() is ctl.rail
     assert not ui.dataTable.showGrid()
     assert ui.dataTable.horizontalHeader().stretchLastSection() is False
@@ -691,30 +666,19 @@ def test_bwmodel_header_tips(qapp):
     assert m.headerData(0, Qt.Orientation.Horizontal, int(Qt.ItemDataRole.ToolTipRole)) is None
 
 
-def test_rail_is_a_table_child_and_survives_horizontal_scroll(qapp):
-    """User report: the rail moved with the horizontal scrollbar — a
-    viewport CHILD is translated by QWidget::scroll on every
-    scrollContentsBy. As a TABLE child it is outside the scrollable area
-    and cannot move."""
+def test_rail_survives_horizontal_scroll(qapp):
+    """The rail is a layout column OUTSIDE the table — horizontal scrolling
+    cannot move it (the viewport-child bug this replaces)."""
     ctl, table = _controller(qapp)
     table.resize(400, 200)
     table.show()
     qapp.processEvents()
-    assert ctl.rail.parentWidget() is table
     assert ctl.rail.pos().x() == 0
     sb = table.horizontalScrollBar()
     sb.setValue(sb.maximum())
     qapp.processEvents()
     assert ctl.rail.pos().x() == 0
 
-
-def test_rail_sits_below_the_header_and_matches_the_viewport(qapp):
-    ctl, table = _controller(qapp)
-    table.resize(400, 200)
-    table.show()
-    qapp.processEvents()
-    assert ctl.rail.pos().y() == table.horizontalHeader().height()
-    assert ctl.rail.height() == table.viewport().height()
 
 
 def test_first_column_has_a_generous_default_floor(qapp):
