@@ -150,3 +150,78 @@ class TestStatusContextZone:
         zone.show_transient("msg", 0)
         zone.clear_transient()
         assert zone.transient_text() == ""
+
+
+# ---------------------------------------------------------------------------
+# Task 5: P7StatusBar routing + the installer, against the real form
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def form_window(qapp):
+    """A bare main window carrying the real generated form (house pattern:
+    no test builds a live MyWindow)."""
+    from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+
+    win = QtWidgets.QMainWindow()
+    ui = Ui_MainWindow()
+    ui.setupUi(win)
+    win.ui = ui  # keep the ui (and its children) alive with the window
+    yield win, ui
+    win.close()
+    win.deleteLater()
+
+
+class TestP7StatusBarInstaller:
+    def test_installer_swaps_bar_and_preserves_children(self, qapp, form_window):
+        """The installer must rescue stopLoadButton BEFORE the old bar is
+        deleted (review-focus risk 1), rebind loaderProgress to the chip,
+        and leave [zone][chip][stop] as the permanent cluster."""
+        from deps.ui.status_zone import P7StatusBar, install_status_feedback
+
+        win, ui = form_window
+        oldProgress = ui.loaderProgress
+        zone = install_status_feedback(win)
+
+        assert isinstance(win.statusBar(), P7StatusBar)
+        # the rescued stop button now lives on the new bar
+        assert ui.stopLoadButton.parentWidget() is win.statusBar()
+        # the facade rebind happened: loaderProgress is a LoadChip, not
+        # the form's bare progress bar
+        from deps.ui.status_zone import LoadChip as _Chip
+
+        assert isinstance(win.ui.loaderProgress, _Chip)
+        assert win.ui.loaderProgress is not oldProgress
+        # permanent order [zone][chip][stop]
+        permanent = win.statusBar().permanentWidgetsOrderHint()
+        assert [w.objectName() or type(w).__name__ for w in permanent] == [
+            "StatusContextZone",
+            "LoadChip",
+            "stopLoadButton",
+        ]
+        assert zone is win.statusZone
+
+    def test_show_message_routes_into_the_zone(self, qapp, form_window):
+        """showMessage keeps its signature and lands in the zone's middle
+        label — the composite starts at x=0 so the native message rect is
+        empty (no double draw)."""
+        from deps.ui.status_zone import install_status_feedback
+
+        win, _ui = form_window
+        zone = install_status_feedback(win)
+        win.statusBar().showMessage("Database index ready", 0)
+        assert zone.transient_text() == "Database index ready"
+        win.statusBar().clearMessage()
+        assert zone.transient_text() == ""
+
+    def test_loader_progress_protocol_still_works(self, qapp, form_window):
+        """The six existing call sites' protocol on the rebound chip."""
+        from deps.ui.status_zone import install_status_feedback
+
+        win, _ui = form_window
+        install_status_feedback(win)
+        win.ui.loaderProgress.setValue(6400)
+        win.ui.loaderProgress.setFormat("%.2f%%")
+        assert win.ui.loaderProgress.percent_label_text() == "64%"
+        win.ui.loaderProgress.show()
+        win.ui.loaderProgress.hide()

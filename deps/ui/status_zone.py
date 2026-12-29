@@ -417,3 +417,89 @@ class StatusContextZone(QtWidgets.QWidget):
         self.set_selection(None)
         self.set_render(None)
         self._transientLabel.setText("")
+
+
+class P7StatusBar(QtWidgets.QStatusBar):
+    """QStatusBar whose only override routes messages into the zone.
+
+    Why a subclass: with the zone composite occupying permanent index 0
+    (starting at x=0), the native message rect is empty — anything the
+    native path paints would be invisible. Rather than lose the
+    ``showMessage`` API that every existing caller uses (``updateStatus``,
+    ``updateLoadStatus``, ``pollIndexStatus``, ...), the two message
+    methods forward into the zone's transient label, replicating the
+    native timeout semantics (0 = sticky). Native paint, sizing-hint and
+    resize behavior stay stock.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._zone = None
+        self._permanentWidgets = []  # insertion-order record for the test hook
+
+    def setContextZone(self, zone: "StatusContextZone") -> None:
+        """Attach the composite this bar routes messages into."""
+        self._zone = zone
+
+    def showMessage(self, text: str, timeout: int = 0) -> None:  # noqa: N802 — Qt signature
+        """Native signature, zone-routed: text lands in the middle label."""
+        if self._zone is not None:
+            self._zone.show_transient(text, timeout)
+
+    def clearMessage(self) -> None:  # noqa: N802 — Qt signature
+        """Native signature, zone-routed."""
+        if self._zone is not None:
+            self._zone.clear_transient()
+
+    def permanentWidgetsOrderHint(self) -> list:
+        """The permanent widgets in insertion order — a test hook asserting
+        the [zone][chip][stop] cluster the mockup shows."""
+        return list(self._permanentWidgets)
+
+    def trackPermanentWidget(self, widget) -> None:
+        """Record a permanent widget in insertion order (installer book-
+        keeping; the native bar only keeps them in its layout)."""
+        self._permanentWidgets.append(widget)
+
+
+def install_status_feedback(window) -> "StatusContextZone":
+    """Swap the generated form's status bar for the P7 feedback bar.
+
+    One call from ``MyWindow.__init__`` (runtime composition — the
+    generated form stays untouched). Order of operations matters:
+
+    1. **Rescue ``stopLoadButton`` first** (review-focus risk 1):
+       ``setStatusBar`` deletes the old bar's children — the button must
+       be re-parented away or the later ``stopLoadButton`` wiring
+       (STDF-Viewer's onTerminateLoad) crashes on a dead widget.
+    2. ``setStatusBar(P7StatusBar)`` — Qt deletes the old form bar and
+       its now-childless ``loaderProgress`` with it.
+    3. Rebind ``window.ui.loaderProgress`` to a LoadChip facade so the
+       six existing call sites keep working verbatim (spec Part 4 seam).
+    """
+    # 1. rescue the stop button before the old bar dies
+    stopButton = window.ui.stopLoadButton
+    stopButton.setParent(None)
+
+    # 2. the new bar replaces (and deletes) the form's status bar
+    newBar = P7StatusBar(window)
+    window.setStatusBar(newBar)
+
+    # 3. the composite occupies permanent index 0 (spans the bar)
+    zone = StatusContextZone(newBar)
+    newBar.setContextZone(zone)
+    newBar.addPermanentWidget(zone)
+    newBar.trackPermanentWidget(zone)
+
+    # 4. the chip facade re-binds the loaderProgress name
+    chip = LoadChip(newBar)
+    window.ui.loaderProgress = chip
+    newBar.addPermanentWidget(chip)
+    newBar.trackPermanentWidget(chip)
+
+    # 5. the rescued stop button returns to the bar
+    newBar.addPermanentWidget(stopButton)
+    newBar.trackPermanentWidget(stopButton)
+
+    window.statusZone = zone
+    return zone

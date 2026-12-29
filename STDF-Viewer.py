@@ -80,6 +80,7 @@ from deps.ui.dialogs.uic_stdSettings import stdfSettings
 
 # pyqt5
 from deps.ui.forms.stdfViewer_MainWindows import Ui_MainWindow
+from deps.ui.status_zone import install_status_feedback
 from deps.ui.transSrc import transDict
 from deps.ViewerInstance import ViewerInstance
 from deps.workspace import (
@@ -261,6 +262,10 @@ class MyWindow(FiltersPanelMixin, ChartsTabsMixin, StatsPanelMixin, DataTablesMi
         loadConfigFile()
         # fork(falbany): NG#1 — docks must exist before changeLanguage
         self.workspace = install_workspace(self)
+        # fork(falbany) issue #71: swap the form's status bar for the P7
+        # feedback bar — permanent context zones + the load-progress chip
+        # (rebinds ui.loaderProgress; rescues stopLoadButton first)
+        install_status_feedback(self)
         # data_interface for processing requests by GUI
         # and reading data from database
         self.data_interface = None
