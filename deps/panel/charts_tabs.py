@@ -29,6 +29,10 @@ from deps.SharedSrc import (
     parseTestString,
     tab,
 )
+from deps.temperature import format_temperature_group
+from deps.ui.chart_empty_state import ChartEmptyState
+from deps.ui.status_zone import format_selection
+from deps.workspace import FILTERS_SHORTCUT, _shortcut_label
 
 
 class ChartsTabsMixin:
@@ -59,6 +63,48 @@ class ChartsTabsMixin:
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
 
+    def _statusZone(self):
+        """The status zone when one is installed, else None (guarded —
+        every mixin→zone call goes through this; old holders lack the
+        attribute and must keep working, per the plan's global constraints)."""
+        return getattr(self, "statusZone", None)
+
+    def _emptyStateMessage(self, tabType: tab, selTests: list) -> tuple:
+        """The (title, hint) copy for an empty chart tab (issue #71, P7).
+
+        Both funnel cases — "no test selected" and "selection yields
+        nothing" — reach the same empty layout; only ``selTests``
+        distinguishes them (see the spec's Part 1 message table). The
+        hint embeds the REAL Filters-panel shortcut via workspace's
+        platform-aware ``_shortcut_label`` (the issue's "Cmd+F" copy was
+        wrong — no such shortcut exists; the panel is Ctrl+Shift+F).
+        """
+        if tabType == tab.Wafer:
+            return (self.tr("Select a wafer to plot"), self.tr("Pick a wafer in the list above"))
+        if not selTests:
+            title = self.tr("Select a test to plot")
+            hint = self.tr(
+                "Pick a test in the Filters panel or press {0} to show it"
+            ).format(_shortcut_label(FILTERS_SHORTCUT))
+            return (title, hint)
+        return (
+            self.tr("No data for this selection"),
+            self.tr("Adjust the file, site or temperature filters, or pick another test"),
+        )
+
+    def _insertEmptyStateIfNeeded(self, layout, tabType: tab, selTests: list) -> None:
+        """Show exactly one ChartEmptyState when a finished build left the
+        tab layout empty (issue #71, P7 item 1).
+
+        Called from both finish paths — the zero-work early return in
+        _startChartBuild (nothing was ever queued) and _finishChartBuild
+        (every genPlot came back empty). One widget, inserted once; the
+        next refresh's clearCurrentTab deletes it with the charts.
+        """
+        if layout is None or layout.count() > 0:
+            return
+        layout.addWidget(ChartEmptyState(*self._emptyStateMessage(tabType, selTests)))
+
     def _startChartBuild(self, layout, workItems, ctx):
         self._cancelChartBuild()
         items = list(workItems)
@@ -68,6 +114,13 @@ class ChartsTabsMixin:
             # table here or the previous selection's rows stay visible
             if ctx.get("tabType") == tab.Correlate:
                 self.updateStatTableContent()
+            # fork(falbany) issue #71: zero work items means zero charts
+            # will ever land in this layout — show the empty state now.
+            # Bin fakes selTests = [""] in updateTabContent, so _selTests
+            # already carries the right discriminator for every tab.
+            self._insertEmptyStateIfNeeded(
+                layout, ctx.get("tabType"), ctx.get("_selTests", [])
+            )
             return
         gen = self._chartBuildGen
         self._chartBuildActive = True
@@ -76,6 +129,14 @@ class ChartsTabsMixin:
         self._chartBuildCtx = ctx
         self._chartBuildTotal = len(items)
         self._chartBuildBuilt = 0
+        # fork(falbany) issue #71: wall-clock start for the "Render x.x s"
+        # label _finishChartBuild publishes (one measurement per batch)
+        self._chartBuildStart = time.perf_counter()
+        # fork(falbany) issue #71: name the phase — a bare percentage
+        # cannot tell "parsing" from "rendering charts"
+        setPhase = getattr(self.ui.loaderProgress, "set_phase", None)
+        if setPhase is not None:
+            setPhase(f"Building charts… {len(items)}/{len(items)}")
         self._updateChartBuildProgress()
         self.ui.loaderProgress.show()
         self.ui.stopLoadButton.setEnabled(True)
@@ -87,6 +148,11 @@ class ChartsTabsMixin:
         pct = (100.0 * self._chartBuildBuilt / total) if total else 0.0
         self.ui.loaderProgress.setValue(int(10000 * self._chartBuildBuilt / total) if total else 0)
         self.ui.loaderProgress.setFormat(f"{pct:.2f}%")
+        # fork(falbany) issue #71: keep the chip's phase label counting
+        # (guarded — a bare QProgressBar in old holders has no set_phase)
+        setPhase = getattr(self.ui.loaderProgress, "set_phase", None)
+        if setPhase is not None and total:
+            setPhase(f"Building charts… {self._chartBuildBuilt}/{total}")
 
     def _addChartToLayout(self, layout, chart):
         if isinstance(chart, QtWidgets.QGraphicsView):
@@ -132,6 +198,10 @@ class ChartsTabsMixin:
 
     def _finishChartBuild(self):
         finishedCtx = self._chartBuildCtx
+        # fork(falbany) issue #71: capture the layout before the batch
+        # state clears (same pattern as finishedCtx) — the empty-state
+        # check below inserts into it
+        finishedLayout = self._chartBuildLayout
         self._chartBuildActive = False
         self._chartBuildQueue = []
         self._chartBuildLayout = None
@@ -141,6 +211,29 @@ class ChartsTabsMixin:
         # publish them now that every pair is in
         if finishedCtx is not None and finishedCtx.get("tabType") == tab.Correlate:
             self.updateStatTableContent()
+        # fork(falbany) issue #71: a finished batch whose layout stayed
+        # empty (every genPlot returned None) shows the empty state
+        if finishedCtx is not None and finishedLayout is not None:
+            self._insertEmptyStateIfNeeded(
+                finishedLayout,
+                finishedCtx.get("tabType"),
+                finishedCtx.get("_selTests", []),
+            )
+        # fork(falbany) issue #71: publish the batch's wall time and the
+        # current selection. Only when a batch actually ran (finishedCtx
+        # is not None) — a Stop-cancelled batch must leave the previous
+        # render time visible (review-focus risk 3).
+        zone = self._statusZone()
+        if finishedCtx is not None and zone is not None:
+            start = getattr(self, "_chartBuildStart", None)
+            elapsed = time.perf_counter() - start if start is not None else 0.0
+            zone.set_render(elapsed)
+            zone.set_selection(
+                format_selection(
+                    finishedCtx.get("_selTests", []),
+                    finishedCtx.get("tabType") == tab.Wafer,
+                )
+            )
         if not getattr(self, "_fileLoading", False):
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
@@ -281,29 +374,35 @@ class ChartsTabsMixin:
                 dut_exclusion=dut_exclusion,
                 include_superseded=include_superseded,
             )
-            # per-DUT inner join within the same (fid, head, site)
-            joined: dict = {}
-            for fid, sitesA in adata["Data"].items():
-                sitesB = bdata["Data"].get(fid)
-                if not sitesB:
-                    continue
-                fdict = {}
-                for site, dA in sitesA.items():
-                    dB = sitesB.get(site)
-                    if not dB:
+            # per-DUT inner join within the same (fid, head, site) —
+            # reused for both the chart (legacy fid keys) and the split
+            # stats join ((fid, temp) keys, v2 ruling)
+            def _join_corr(a_data, b_data):
+                joined: dict = {}
+                for key, sitesA in a_data.items():
+                    sitesB = b_data.get(key)
+                    if not sitesB:
                         continue
-                    aV, bV, duts = align_on_dut(
-                        dA["dutList"], dA["dataList"], dB["dutList"], dB["dataList"]
-                    )
-                    if len(duts):
-                        # inf readings survive the fetcher's NaN-only
-                        # filter (open-circuit continuity values) — keep
-                        # the pair population finite for stats and axes
-                        finite = np.isfinite(aV) & np.isfinite(bV)
-                        if finite.any():
-                            fdict[site] = (aV[finite], bV[finite], duts[finite])
-                if fdict:
-                    joined[fid] = fdict
+                    fdict = {}
+                    for site, dA in sitesA.items():
+                        dB = sitesB.get(site)
+                        if not dB:
+                            continue
+                        aV, bV, duts = align_on_dut(
+                            dA["dutList"], dA["dataList"], dB["dutList"], dB["dataList"]
+                        )
+                        if len(duts):
+                            # inf readings survive the fetcher's NaN-only
+                            # filter (open-circuit continuity values) — keep
+                            # the pair population finite for stats and axes
+                            finite = np.isfinite(aV) & np.isfinite(bV)
+                            if finite.any():
+                                fdict[site] = (aV[finite], bV[finite], duts[finite])
+                    if fdict:
+                        joined[key] = fdict
+                return joined
+
+            joined = _join_corr(adata["Data"], bdata["Data"])
             cchart = CorrelationChart()
             cchart.setFileNames(self.data_interface.getFileNames())
             cchart.setLineToggles(
@@ -320,13 +419,56 @@ class ChartsTabsMixin:
                 }
             )
             if cchart.validData:
-                # one stats row per (A test, head) pair, over all files/sites
-                aAll = np.concatenate([a for fd in joined.values() for a, _, _ in fd.values()])
-                bAll = np.concatenate([b for fd in joined.values() for _, b, _ in fd.values()])
-                label = f"{testTuple[0]} {testTuple[2]} × {bTuple[0]} {bTuple[2]}"
-                if len(self.getCheckedHeads()) > 1:
-                    label = f"{label} · H{head}"
-                self._correlationStatsRows.append((label, correlation_stats(aAll, bAll)))
+                # v2 ruling: stats rows split per (pair × head × file ×
+                # temperature × site) like the other tabs — the scatter
+                # itself stays pooled per file
+                stat_temps = (
+                    self.getCheckedTemperatures()
+                    if self.data_interface.hasTemperatureSplit()
+                    else None
+                )
+                if stat_temps:
+                    a_split = self.data_interface.getTrendChartData(
+                        testTuple,
+                        head,
+                        selectSites,
+                        selectFiles,
+                        dut_exclusion=dut_exclusion,
+                        include_superseded=include_superseded,
+                        select_temps=stat_temps,
+                    )
+                    b_split = self.data_interface.getTrendChartData(
+                        bTuple,
+                        head,
+                        selectSites,
+                        selectFiles,
+                        dut_exclusion=dut_exclusion,
+                        include_superseded=include_superseded,
+                        select_temps=stat_temps,
+                    )
+                    stats_joined = _join_corr(a_split["Data"], b_split["Data"])
+                else:
+                    stats_joined = joined
+                num_files = getattr(self.data_interface, "num_files", 1)
+                multi_head = len(self.getCheckedHeads()) > 1
+                for key, sitesD in stats_joined.items():
+                    fid, temp = key if isinstance(key, tuple) else (key, None)
+                    for site, (aV, bV, _duts) in sitesD.items():
+                        segments = []
+                        if multi_head:
+                            segments.append(f"H{head}")
+                        if num_files > 1:
+                            segments.append(f"File{fid}")
+                        segments.append("All Sites" if site == -1 else f"Site{site}")
+                        if temp is not None:
+                            segments.append(format_temperature_group(temp))
+                        label = (
+                            f"{testTuple[0]} {testTuple[2]} × {bTuple[0]} {bTuple[2]}"
+                            + " · ".join(" · " + seg for seg in segments)
+                        )
+                        self._correlationStatsRows.append(
+                            (label, correlation_stats(aV, bV))
+                        )
                 cchart.setShowDutSignal(self.signals.showDutDataSignal_TrendHisto)
                 cchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_TrendHisto)
                 return cchart
@@ -373,6 +515,17 @@ class ChartsTabsMixin:
             self.proxyModel_tmodel_dut.setSelectedFiles(selFiles)
             self.proxyModel_tmodel_dut.setExcludedDuts(excl)
             self.updateTestDataTable()
+            # fork(falbany) issue #71: this branch returns before the
+            # chart-build path that refreshes the selection pill — update
+            # it here so selecting tests while browsing the Detailed-Info
+            # tables still reads (live-use fix 2026-12-29; Info is never
+            # the wafer tab). The render time hides with it: the Info tab
+            # renders no charts, so the previous chart tab's measurement
+            # would read as if it belonged here (live-use fix #3).
+            zone = self._statusZone()
+            if zone is not None:
+                zone.set_selection(format_selection(self.getSelectedTests(), False))
+                zone.set_render(None)
             return
 
         # get selected tests
@@ -397,6 +550,10 @@ class ChartsTabsMixin:
             "selFiles": selFiles,
             "excl": excl,
             "keepAll": keepAll,
+            # fork(falbany) issue #71: the selection the empty-state
+            # message discriminates on when a build finishes empty (Bin
+            # keeps its fake [""] — message B is correct there too)
+            "_selTests": selTests,
             # issue #54: the correlation "B" tuple + its per-head vector
             # cache (one fetch per head for the whole batch)
             "_corrB": bTuple,
@@ -412,6 +569,12 @@ class ChartsTabsMixin:
         # fork(falbany) issue #46: build charts in timer slices so a large
         # selection never freezes the GUI (semantics unchanged)
         self._startChartBuild(tabLayout, product(selTests, selHeads), ctx)
+        # fork(falbany) issue #71: an empty selection starts no batch (the
+        # zero-work early return) — the pill still tracks the (empty)
+        # selection here, so it never shows a stale test after deselecting
+        zone = self._statusZone()
+        if zone is not None and not selTests:
+            zone.set_selection(format_selection([], tabType == tab.Wafer))
 
     def onSelect(self):
         """
@@ -551,4 +714,12 @@ class ChartsTabsMixin:
             self.clearCurrentTab(t)
         self.selectionTracker = {}
         self.fileMetaData = []
+        # fork(falbany) issue #71: the database is gone — the zone drops
+        # back to its pre-load state (guarded; old holders lack the zone)
+        zone = self._statusZone()
+        if zone is not None:
+            zone.set_load_state("idle")
+            zone.set_counts(None, None, None)
+            zone.set_selection(None)
+            zone.set_render(None)
         gc.collect()

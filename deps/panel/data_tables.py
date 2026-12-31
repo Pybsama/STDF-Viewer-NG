@@ -18,11 +18,13 @@ from deps.customizedQtClass import (
     DutSortFilter,
     DutTableColIndex,
     FileFilterProxyModel,
+    StatsRowDelegate,
     StyleDelegateForTable_List,
     TestDataTableModel,
     TestStatisticTableModel,
 )
 from deps.DataInterface import DataInterface
+from deps.panel.stats_toolbar import StatsToolbarController, apply_stats_table_presentation
 from deps.SharedSrc import (
     DATALOG_QUERY,
     DUT_SUMMARY_QUERY,
@@ -48,7 +50,15 @@ class DataTablesMixin:
         self.tmodel = TestStatisticTableModel()
         self.bwmodel = BinWaferTableModel()
         self.ui.dataTable.setModel(self.tmodel)
-        self.ui.dataTable.setItemDelegate(StyleDelegateForTable_List(self.ui.dataTable))
+        # issue #70: dataTable gets its own delegate — the shared selection
+        # behaviour plus the delegate-painted row hairlines (the grid is off;
+        # Qt has no horizontal-only grid pen)
+        self.ui.dataTable.setItemDelegate(StatsRowDelegate(self.ui.dataTable))
+        # issue #70: stats toolbar + table-wide presentation
+        self.stats_toolbar_ctl = StatsToolbarController(self.ui.dataTable)
+        apply_stats_table_presentation(self.ui.dataTable)
+        self.stats_toolbar_ctl.rebuildColumnMenu()
+        self.stats_toolbar_ctl.retranslate()
         # datalog info table
         self.tmodel_datalog = DatalogSqlQueryModel(self, 13 if isMac else 10)
         self.proxyModel_tmodel_datalog = FileFilterProxyModel()
@@ -215,6 +225,17 @@ class DataTablesMixin:
                 )
             )
             self.applyFileInfoRows(rows, selectFiles=selFiles)
+            # fork(falbany) issue #71: the left status zone mirrors the
+            # header's populations (files/tests/sites) — guarded, and only
+            # for a connected database (an abandoned load must not feed
+            # the zone stale numbers, review-focus risk 5)
+            zone = getattr(self, "statusZone", None)
+            if zone is not None and self.data_interface.dbConnected:
+                zone.set_counts(
+                    self.data_interface.num_files,
+                    len(self.data_interface.completeTestList),
+                    len(self.data_interface.availableSites),
+                )
 
     def showEarlyFileInfo(self, payload: dict):
         """

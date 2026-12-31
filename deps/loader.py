@@ -41,6 +41,19 @@ class LoaderMixin:
         """
         if paths:
             self._pendingMergedLoad = is_merged
+            # fork(falbany) issue #71: name the batch on the chip before
+            # the parse starts — the bare percentage never said WHAT was
+            # loading. Multi-file groups count every file; a single file
+            # shows its basename instead. The chip guard is independent
+            # of the zone: the facade rides ui.loaderProgress either way.
+            chip = getattr(self.ui, "loaderProgress", None)
+            setPhase = getattr(chip, "set_phase", None)
+            if setPhase is not None:
+                fileCount = sum(len(group) for group in paths)
+                if fileCount == 1:
+                    setPhase(self.tr("Loading {0}…").format(os.path.basename(paths[0][0])))
+                else:
+                    setPhase(self.tr("Loading {0} files…").format(fileCount))
             self.loader.loadFile(paths)
 
     def restorePreviousSession(self):
@@ -117,6 +130,17 @@ class LoaderMixin:
             self.refreshTemperatureCheckbox()
             self.refreshHeadCheckbox()
             self.refreshSiteCheckbox()
+            # fork(falbany) issue #71: the left status zone now carries the
+            # persistent counts (same numbers the File Info header shows);
+            # guarded so holders/tests without the zone are untouched
+            zone = getattr(self, "statusZone", None)
+            if zone is not None:
+                zone.set_load_state("ready")
+                zone.set_counts(
+                    self.data_interface.num_files,
+                    len(self.completeTestList),
+                    len(self.availableSites),
+                )
             # update UI
             setSettingDefaultColor(
                 self.availableSites, self.data_interface.SBIN_dict, self.data_interface.HBIN_dict
@@ -226,6 +250,9 @@ class LoaderMixin:
 
     def onLoadState(self, loading: bool):
         """Lock certain functionalities during new file loading"""
+        # fork(falbany) issue #71: the status-zone dot tracks the load
+        # lifecycle (guarded — holders without a statusZone gate as before)
+        zone = getattr(self, "statusZone", None)
         if loading:
             # fork(falbany) issue #46: a load replaces the charts being built
             self._cancelChartBuild()
@@ -237,6 +264,8 @@ class LoaderMixin:
                 if self.data_interface is not None and self.data_interface.dbConnected
                 else ""
             )
+            if zone is not None:
+                zone.set_load_state("loading")
         self._fileLoading = loading
         self.ui.tabControl.setTabEnabled(tab.Info, True)
         for index in range(self.ui.tabControl.count()):
@@ -267,6 +296,14 @@ class LoaderMixin:
         ):
             getattr(self.ui, action).setEnabled(not loading)
         if not loading:
+            # fork(falbany) issue #71: the dot goes green only for a
+            # database that actually connected; an abandoned/failed load
+            # drops back to the gray idle state
+            if zone is not None:
+                connected = bool(
+                    self.data_interface is not None and self.data_interface.dbConnected
+                )
+                zone.set_load_state("ready" if connected else "idle")
             self.onLoadEnd()
 
     def markAbandoned(self):

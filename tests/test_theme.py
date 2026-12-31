@@ -23,7 +23,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt5 import QtGui, QtWidgets
 
 from deps.SharedSrc import SettingParams
-
 from deps.theme import (
     ACCENT,
     DARK_BASE,
@@ -557,9 +556,9 @@ class TestApplySettingsThemeHook:
 
 class TestChartsStayLight:
     def test_pyqtgraph_background_stays_white_after_dark_apply(self, qapp):
-        import deps.ChartWidgets  # noqa: F401 — sets the global pg options on import
-
         import pyqtgraph as pg
+
+        import deps.ChartWidgets  # noqa: F401 — sets the global pg options on import
 
         apply_theme(qapp, "Dark")
         assert pg.getConfigOption("background") == "w"
@@ -659,7 +658,6 @@ class TestRuntimeThemeSwitch:
         assert ui.centralwidget.palette().color(QtGui.QPalette.Window).name() == "#f3f5f9"
 
     def test_main_window_applies_modern_scrollbars_and_row_height(self, qapp):
-        from deps.theme import style_main_window
 
         win = QtWidgets.QMainWindow()
         win.setStyleSheet("QListView::item { height: 20px; }")
@@ -883,3 +881,53 @@ class TestPickModeColorTokens:
         assert box.hlbars.opts["pen"] == PICK_HIGHLIGHT
         assert box.hlbars.opts["brush"] == PICK_HIGHLIGHT
         assert box.slbars.opts["pen"] == {"color": PICK_SELECTION, "width": 5}
+
+
+class TestStatsTableQSS:
+    """issue #70: the dataTable-scoped rules (transparent zebra, hairline
+    grid, small muted uppercase-ready header, toolbar strip) exist in BOTH
+    themes while the global header rule stays untouched for every other
+    table."""
+
+    @pytest.mark.parametrize("mode", ["Dark", "Light"])
+    def test_scoped_rules_present_both_modes(self, mode):
+        qss = build_app_stylesheet(mode)
+        assert "QTableView#dataTable { alternate-background-color: transparent;" in qss
+        # user ruling round 3: the CONTAINER loses its frame — the table keeps
+        # its own global QTableView border + radius as the single frame
+        assert "QGroupBox#groupBox_stats { border: none;" in qss
+        assert "QTableView#dataTable { border: none;" not in qss
+        assert "QTableView#dataTable QHeaderView::section {" in qss
+        assert (
+            "QWidget#stats_rail { background-color: palette(button);"
+            " border: 1px solid palette(mid); border-radius: 8px; }" in qss
+        )
+        assert (
+            "QLabel#stats_rail_count { color: palette(text);"
+            " background-color: palette(button); border: 1px solid palette(mid);"
+            " border-radius: 8px; }" in qss
+        )
+        assert "QWidget#stats_rail QToolButton {" in qss
+
+    def test_global_header_rule_unchanged(self):
+        qss = build_app_stylesheet("Dark")
+        # the global section rule keeps its original look (other tables)
+        assert (
+            "QHeaderView::section { background-color: palette(button);"
+            " color: palette(text); border: none;"
+            " border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
+            " padding: 5px 8px; }"
+        ) in qss
+
+    def test_stats_header_contrast_and_toolbar_density(self):
+        """User ruling: the stats header text is NOT muted grey — it carries
+        palette(text) at semibold; the toolbar strip is tighter."""
+        qss = build_app_stylesheet("Dark")
+        assert "QTableView#dataTable QHeaderView::section {"
+        assert 'font-size: 11px; color: palette(text); font-weight: 600;' in qss
+        assert (
+            "QLabel#stats_rail_count { color: palette(text);"
+            " background-color: palette(button); border: 1px solid palette(mid);"
+            " border-radius: 8px; }" in qss
+        )
+        assert "QWidget#stats_rail QToolButton { background: transparent;" in qss

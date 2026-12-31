@@ -290,6 +290,12 @@ class GraphicViewWithMenu(pg.GraphicsView):
         self._inFit = False
         self.plotlayout = None
         super().__init__()
+        # fork(falbany) issue #71, user ruling 2026-12-29: the canvas stays
+        # OPAQUE WHITE (pg config 'w') as before — a transparent-canvas
+        # variant was tried for rounded chart cards and rolled back. The
+        # canvas therefore paints square white corners inside the rounded
+        # chart panel; white-on-white keeps them invisible, and exports
+        # inherit the same opaque white with no flip needed.
         self.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.MinimumExpanding,
             QtWidgets.QSizePolicy.Policy.MinimumExpanding,
@@ -1312,7 +1318,7 @@ class TrendChart(GraphicViewWithMenu):
                     }
                     panel_dut_map.update(dut_map)
 
-                    def tip_func(x, y, m=dut_map, s=site_info):
+                    def tip_func(x, y, data=None, m=dut_map, s=site_info):
                         return f"{s}\nDUTIndex: {m.get(int(x), x)}\nValue: {y:.3g}"
 
                 else:

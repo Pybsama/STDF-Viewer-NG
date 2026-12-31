@@ -52,7 +52,11 @@ RESTORE_COLLAPSED_SLACK_PX = 8
 # frame-to-page inset) — an 8 px run, stable across 300-400 px docks,
 # 1200-1920 px windows and the Fusion style. LEFT only: the right side
 # already has its gap.
-FILTERS_DOCK_LEFT_MARGIN_PX = 8
+# issue #70 (2026-12-28 ruling, supersedes the asymmetric 8px margins):
+# every dock/panel content carries a SYMMETRIC 4px horizontal inset so the
+# frame stays consistent wherever a dock is moved — the Filters splitter,
+# the chart tabs' central wrapper and the stats dock's wrapper all use it.
+DOCK_SIDE_MARGIN_PX = 4
 
 DEFAULT_COLLAPSED: dict[str, bool] = {
     # fork(falbany): issue #69 — keyed by section objectName (also the
@@ -186,6 +190,7 @@ class Workspace:
         self.stats_dock = QtWidgets.QDockWidget(self._stats_title, window)
         self.stats_dock.setObjectName(STATS_DOCK_OBJECT_NAME)
 
+
         features = (
             QtWidgets.QDockWidget.DockWidgetClosable
             | QtWidgets.QDockWidget.DockWidgetMovable
@@ -198,7 +203,16 @@ class Workspace:
         # Reparent the panels into their docks before replacing the central
         # widget: setCentralWidget deletes the old splitters container.
         self.selection_dock.setWidget(ui.Selection_splitter)
-        self.stats_dock.setWidget(ui.groupBox_stats)
+        # the right margin rides on a wrapper (the bottom dock area spans
+        # the full window width, so the central layout's margin never
+        # reaches this panel) — a QGroupBox recomputes its own margins when
+        # the title flips, so the inset must NOT live on the group box
+        stats_content = QtWidgets.QWidget()
+        stats_content_layout = QtWidgets.QHBoxLayout(stats_content)
+        stats_content_layout.setContentsMargins(DOCK_SIDE_MARGIN_PX, 0, DOCK_SIDE_MARGIN_PX, 4)
+        stats_content_layout.setSpacing(0)
+        stats_content_layout.addWidget(ui.groupBox_stats)
+        self.stats_dock.setWidget(stats_content)
         # The dock title bar already names the panel; showing the group box
         # title too would repeat "Test Statistics" immediately below it.
         ui.groupBox_stats.setTitle("")
@@ -209,7 +223,7 @@ class Workspace:
         # stacking is untouched: QSplitter lays its children inside
         # contentsRect, so the y positions and the sum(sizes) height math
         # stay as pinned and the dock grows the margin wider.
-        ui.Selection_splitter.setContentsMargins(FILTERS_DOCK_LEFT_MARGIN_PX, 0, 0, 0)
+        ui.Selection_splitter.setContentsMargins(DOCK_SIDE_MARGIN_PX, 0, DOCK_SIDE_MARGIN_PX, 0)
 
         # fork(falbany): issue #69 — the stock title bar stays: a custom
         # grip strip was tried (issue #69, discarded 2026-12-22 after live
@@ -235,7 +249,17 @@ class Workspace:
             )
 
         ui.tabControl.setParent(None)
-        window.setCentralWidget(ui.tabControl)
+        # a QTabWidget ignores setContentsMargins (the pane is laid out from
+        # style metrics), so the right margin rides a wrapper central widget
+        # — the same pattern as the stats dock's wrapper
+        chart_content = QtWidgets.QWidget()
+        chart_content_layout = QtWidgets.QHBoxLayout(chart_content)
+        chart_content_layout.setContentsMargins(
+            DOCK_SIDE_MARGIN_PX, 0, DOCK_SIDE_MARGIN_PX, 0
+        )
+        chart_content_layout.setSpacing(0)
+        chart_content_layout.addWidget(ui.tabControl)
+        window.setCentralWidget(chart_content)
 
         self._build_view_menu()
         config = getSetting().workspace

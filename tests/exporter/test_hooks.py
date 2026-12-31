@@ -293,7 +293,7 @@ def full_stat_dict():
     the FULL population (that is exactly the C1 shape: the scalars
     predate the exclusion)."""
     data = np.asarray([10.0, 20.0, 80.0])
-    mean, sdev, cpk = calc_cpk(0.0, 100.0, data)
+    mean, sdev, cp, cpk = calc_cpk(0.0, 100.0, data)
     return {
         "dutList": np.asarray([0, 1, 2]),
         "dataList": data,
@@ -302,6 +302,7 @@ def full_stat_dict():
         "LLimit": 0.0,
         "HLimit": 100.0,
         "SUB_CODE": REC.PTR,
+        "CP": cp,  # issue #70: Cp rides beside Cpk from calc_cpk
         "Cpk": cpk,
         "Mean": mean,
         "SDev": sdev,
@@ -335,19 +336,20 @@ class TestExclusionRecomputesStats:
         # must not count. Row scalars are strings through the app's float
         # format (1 decimal here): tolerance 0.051 covers the rounding.
         assert row[4] == "0"  # Fail Num over KEPT flags only
-        assert abs(float(row[6]) - 45.0) < 0.051  # Average
-        assert abs(float(row[7]) - 45.0) < 0.051  # Median
-        assert abs(float(row[9]) - 10.0) < 0.051  # Min
-        assert abs(float(row[10]) - 80.0) < 0.051  # Max
-        mean, sdev, cpk = calc_cpk(0.0, 100.0, np.asarray([10.0, 80.0]))
-        assert abs(float(row[8]) - sdev) < 0.051  # St. Dev.
-        assert abs(float(row[5]) - cpk) < 0.051  # Cpk
+        assert abs(float(row[7]) - 45.0) < 0.051  # Average (Cp at index 5, issue #70)
+        assert abs(float(row[8]) - 45.0) < 0.051  # Median
+        assert abs(float(row[10]) - 10.0) < 0.051  # Min
+        assert abs(float(row[11]) - 80.0) < 0.051  # Max
+        mean, sdev, _cp, cpk = calc_cpk(0.0, 100.0, np.asarray([10.0, 80.0]))
+        assert abs(float(row[9]) - sdev) < 0.051  # St. Dev.
+        assert abs(float(row[6]) - cpk) < 0.051  # Cpk
+        assert abs(float(row[5]) - (100.0 / (6 * sdev))) < 0.051  # Cp
 
     def test_no_exclusion_keeps_upstream_scalars(self):
         interface = self.make_interface()
         d = interface.getTestStatistics([(10, 0, "0_TXCC/VCCC_ASIC")], [1], [-1], [1])
         row = d["Rows"][0]
-        assert abs(float(row[6]) - 110.0 / 3.0) < 0.051  # full-population mean
+        assert abs(float(row[7]) - 110.0 / 3.0) < 0.051  # full-population mean
 
 
 def _grid_slots() -> dict[str, list[tuple[int, ...]]]:

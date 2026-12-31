@@ -47,6 +47,22 @@ SELECTION_TINT = ACCENT
 PICK_SELECTION = "#CC0000"
 PICK_HIGHLIGHT = "#111111"
 
+# Cp/Cpk chip tints (issue #70): (bg rgba tuple, text hex) per theme, drawn
+# as translucent pills over palette(base) so both themes stay legible. The
+# bands live in customizedQtClass.band_for_value (threshold-aware).
+CHIP_COLORS = {
+    "Dark": {
+        "ok": ((52, 199, 89, 41), "#7DDFA0"),
+        "warn": ((254, 123, 0, 43), "#FFA04D"),
+        "bad": ((204, 0, 0, 66), "#FF7B7B"),
+    },
+    "Light": {
+        "ok": ((52, 199, 89, 38), "#1E7F3C"),
+        "warn": ((254, 123, 0, 41), "#A85700"),
+        "bad": ((204, 0, 0, 33), "#B01020"),
+    },
+}
+
 # Semantic chart pens (issue #52): trend mean/median and limit/spec lines.
 # Colors are semantic and stay fixed across the app's UI themes.
 CHART_PENS = {
@@ -181,6 +197,33 @@ APP_QSS = (
     " color: palette(text); border: none;"
     " border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
     " padding: 5px 8px; }"
+    # issue #70: the stats table reads flat — no zebra, a small muted
+    # header, and its own toolbar strip. Row hairlines are delegate-painted
+    # (the grid is off; Qt has no horizontal-only grid pen). Scoped to the
+    # objectNames so every other table keeps the global look above.
+    # user ruling (round 3): the CONTAINER loses its frame, not the table —
+    # the group box goes frameless/transparent so the table's own global
+    # QTableView border + radius is the single frame
+    "QGroupBox#groupBox_stats { border: none; background-color: transparent;"
+    " margin-top: 0px; }"
+    "QTableView#dataTable { alternate-background-color: transparent; }"
+    # user ruling: the stats header carries full text contrast (not the
+    # muted mid) at semibold — WCAG-friendly in both themes
+    "QTableView#dataTable QHeaderView::section {"
+    " font-size: 11px; color: palette(text); font-weight: 600; padding: 6px 10px; }"
+    # issue #70 (E ruling): the controls live in a vertical rail INSIDE the
+    # table's viewport — button-colour backing so rows scroll under it
+    "QWidget#stats_rail { background-color: palette(button);"
+    " border: 1px solid palette(mid); border-radius: 8px; }"
+    "QLabel#stats_rail_count { color: palette(text);"
+    " background-color: palette(button); border: 1px solid palette(mid);"
+    " border-radius: 8px; }"
+    "QWidget#stats_rail QToolButton { background: transparent;"
+    " border: 1px solid transparent; border-radius: 6px; padding: 2px; }"
+    "QWidget#stats_rail QToolButton:hover { background-color: palette(midlight);"
+    " border-color: palette(mid); }"
+    "QWidget#stats_rail QToolButton:pressed { background-color: palette(mid); }"
+    "QWidget#stats_rail QToolButton:disabled { color: palette(mid); }"
     "QTableCornerButton::section { background-color: palette(button); border: none; }"
     "QTabWidget::pane { border: 1px solid palette(mid); border-radius: 8px;"
     " top: -1px; background-color: palette(base); }"
@@ -388,6 +431,47 @@ def style_main_window(window) -> None:
     window.setStyleSheet(window.styleSheet() + MAIN_WINDOW_QSS)
 
 
+def style_chart_tabs(window) -> None:
+    """Replace the generated chart-tab scroll areas' hardcoded white with
+    palette-driven rules (issue #71, live-use fix 2026-12-29).
+
+    The generated form pins ``background-color: white`` on the six chart
+    scroll areas (``scrollArea_trend`` & siblings). A widget-level
+    stylesheet beats every ancestor rule, so even with the themed empty
+    state in place the empty chart field stayed glaring white in dark
+    mode — the widget-level pin must be replaced on the widgets
+    themselves. The generated form stays untouched (fork convention, the
+    same pattern as ``style_toolbox``): the replacement happens here at
+    runtime, ``palette(window)``-driven so
+    ``_refresh_stylesheet_widgets`` re-resolves it on a live theme
+    switch. Charts keep their own canvases (pg ``background='w'`` until
+    issue #51); this themes the page around them and, with it, the
+    ``ChartEmptyState`` surface.
+    """
+    for entry in getattr(window, "tab_dict", {}).values():
+        scroll = entry.get("scroll") if isinstance(entry, dict) else None
+        if scroll is None:
+            continue
+        # fork(falbany) issue #71: the mockup's chart panel — rounded 8px
+        # corners over a palette(window) surface with a palette(mid)
+        # hairline. Qt paints a QAbstractScrollArea's own QSS background
+        # as a SQUARE viewport palette fill (it would square off the
+        # corners), so the frame is borderless and the VIEWPORT (a plain
+        # widget — QSS clips its background to its own radius) carries the
+        # single 1px hairline + surface; a border on both layers read as
+        # one bold doubled line (live-use fix 2026-12-29). Scrollbars opt
+        # out (app QSS styles the handle). Charts keep their own opaque
+        # white canvases (user ruling 2026-12-29: white as before — square
+        # canvas corners are white-on-white inside the panel; issue #51
+        # covers making the canvases theme-aware).
+        scroll.setStyleSheet(
+            "QScrollArea { background: transparent; border: none; }"
+            " QScrollArea > QWidget { background: palette(window);"
+            " border: 1px solid palette(mid); border-radius: 7px; }"
+            " QScrollArea > QScrollBar { background: transparent; border: none; }"
+        )
+
+
 def _windows_mode() -> str:
     if winreg is None:  # pragma: no cover — only on non-Windows with win32 forced
         return "Light"
@@ -435,6 +519,20 @@ def resolve_system_mode() -> str:
     except Exception:
         return "Light"
     return "Light"
+
+
+def chip_palette() -> dict:
+    """The active Cp/Cpk chip tint set (issue #70): ``{"ok": (bg, text), …}``
+    for the resolved theme mode. ``Auto`` resolves the OS like
+    ``apply_saved_theme``; a corrupt value falls back to Light like
+    everywhere else."""
+    mode = getSetting().gen.theme
+    if mode not in ("Light", "Dark"):
+        mode = resolve_system_mode()
+    return {
+        band: (QtGui.QColor(*bg_rgba), QtGui.QColor(text_hex))
+        for band, (bg_rgba, text_hex) in CHIP_COLORS[mode].items()
+    }
 
 
 def apply_saved_theme(app) -> None:

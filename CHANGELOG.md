@@ -9,6 +9,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **States & feedback** (issue #71): the app now tells you where it stands. An
+  empty chart tab stops being a glare-white field and shows a themed empty state
+  — a ghost trend glyph, "Select a test to plot" with the real Filters-panel
+  shortcut (`Ctrl+Shift+F`), or "No data for this selection" when a selection
+  comes back empty — in both themes. The status bar gained permanent context that
+  transient messages no longer blank out: a load-state dot (gray no database /
+  amber loading / green ready) with `N files loaded · M tests · K sites` on the
+  left, the current selection (`Selected: 1136 · sim3_ref`) and the last chart
+  build's render time on the right, and transient messages in between. During a
+  load, the bare percentage strip became a labelled progress chip — `Loading
+  3 files… 64%` while parsing, `Building charts… 7/12` while rendering — with
+  Stop still prominent; the existing mid-parse gating of Open/Merge/Export/Fail
+  Marker/session actions is now pinned by a regression test against the real
+  generated form. (Focus-visible keyboard rings, the issue's fourth item, are
+  deferred to the PyQt5 → PySide6 migration.)
+- **Test Statistics table refresh** (issue #70): the numbers-first table now reads
+  like one. A new **Cp** column (issue #70 follow-up) sits beside Cpk with the same
+  threshold-aware chip treatment — every Cp/Cpk value renders as a tinted pill that
+  always prints its number (green ≥ `cpk_thrsh`, amber between the threshold and 1.0,
+  red below 1.0, `N/A`/`∞` plain), so an off-centre process with a healthy two-sided
+  spread is visible at a glance. The row identity became a real first **Test** column
+  — semibold `test_num · name` over a muted `Head · Sites · File · temp` line with the
+  full string as tooltip — and it sorts, as does every column: numeric-aware with
+  `N/A`/`∞` pinned last, the caret persisting across re-selections and tab switches.
+  Numeric columns right-align to their decimal point in the app's monospace default;
+  the header is uppercase, small and muted; zebra gives way to 1 px hairlines; the
+  last column stretches so the horizontal scrollbar stays away until the new Min/Max
+  columns genuinely need it. A slim vertical rail inside the table's left edge
+  carries the row count and four icon actions — TSV copy of the selection, one-sheet
+  xlsx export of the selected rows (never re-queries the data layer), a name-keyed
+  column chooser (Test Name hides by default — the identity line already says it)
+  and a comfortable/compact density toggle that applies on the spot — reclaiming the
+  standalone toolbar's height on the dock. Bin Summary, Wafer and Correlation join
+  the same language: a real header line with bare values (the per-bin columns are
+  the union across rows and the bin names live in the header tooltips), the
+  two-line identity column, the rail and the unified row heights, with the bin
+  colour fills kept — while the full-report xlsx export stays byte-identical (it
+  never reads the on-screen tables). Density and hidden columns are session
+  settings; the toolbar strings re-translate with the language. Wafer statistics
+  now count each die once at its latest measurement — matching the map legend and
+  the xlsx report — with a new "Wafer Statistics: Per die" Settings checkbox
+  restoring the legacy all-measurements counting for re-probed wafers.
 - **Correlation tab** (issue #54): the built-but-hidden Correlate view is now a
   real analysis tool — an interactive two-test value scatter with correlation
   statistics, the visual answer to "does this DC value track that AC value?".
@@ -54,6 +96,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Trend and histogram charts now skip files with no usable readings for the
   selected test so that other files still plot correctly (#31).
+- Hovering a point on the Trend tab shows its tooltip again in split mode:
+  pyqtgraph 0.14 passes `data=` to every tip callable and the trend tip did
+  not accept it, so the hover died with a TypeError before rendering.
 - Fail markers now use the same test flags as the Test Statistics failure count
   when filtering DUTs or when a test summary is missing its failure count. A
   timeout alone no longer marks a test as failed (#29).
