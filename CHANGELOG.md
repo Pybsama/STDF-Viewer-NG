@@ -94,6 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Closing a trend chart or histogram no longer raises an error if a final
+  resize arrives after its layout has been removed.
 - Hovering a point on the Trend tab shows its tooltip again in split mode:
   pyqtgraph 0.14 passes `data=` to every tip callable and the trend tip did
   not accept it, so the hover died with a TypeError before rendering.
