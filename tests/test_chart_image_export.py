@@ -509,3 +509,11 @@ def test_html_special_chars_and_empty_unit_preserved(qapp):
     pyqtGraphPlot2Bytes(tchart)
     assert raw_name in tchart.titleLabel.item.toPlainText()
     assert "Test Value" in tchart.pitem_list[0].getAxis("left").label.toPlainText()
+
+
+@pytest.mark.parametrize("make_chart", [_trend_chart_multifile, _histo_chart_multifile])
+def test_resize_after_scene_is_cleared(qapp, make_chart):
+    chart = make_chart(FIT_NAME, 2)
+    chart.close()
+    # Closing a visible view can deliver a final resize after the scene is gone.
+    chart.resizeEvent(None)
