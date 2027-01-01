@@ -528,7 +528,7 @@ class GraphicViewWithMenu(pg.GraphicsView):
         self._fitAxisLabels()
 
     def resizeEvent(self, ev):
-        if self.plotlayout is None:
+        if self.plotlayout is None or self.closed:
             super().resizeEvent(ev)
             return
         self._clearPlotSizeConstraints()
